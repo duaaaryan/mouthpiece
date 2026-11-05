@@ -8,7 +8,7 @@ import { partialOps } from "./partial-json";
 export const MODEL = "claude-opus-5-5";
 const MAX_SEARCHES = 3;
 const MAX_CONTINUES = 3;
-const EFFORT = process.env.MOUTHPIECE_EDIT_EFFORT ?? "low";
+const EFFORT = process.env.MOUTHPIECE_EDIT_EFFORT ?? "medium";
 
 const SAMPLED: Record<string, { family: string; octaves: number[] }> = catalogue.sampled;
 
