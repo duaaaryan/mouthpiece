@@ -22,6 +22,12 @@
       }
     },
     "style": { "enum": ["none", "lofi", "house", "pop", "hiphop"] },
+    "master": {
+      "type": "object",
+      "required": ["gainDb", "glue"],
+      "additionalProperties": false,
+      "properties": { "gainDb": { "type": "number" }, "glue": { "type": "number" } }
+    },
     "layers": {
       "type": "array",
       "items": {
@@ -34,6 +40,12 @@
           "kind": { "enum": ["melody", "improv", "part", "chords", "bass", "drums"] },
           "instrument": { "type": "string" },
           "muted": { "type": "boolean" },
+          "solo": { "type": "boolean" },
+          "mix": {
+            "type": "object",
+            "description": "Fader, pan, low cut, three-band EQ, compressor and sends. Ranges live in web/src/lib/mix.ts.",
+            "additionalProperties": { "type": "number" }
+          },
           "notes": {
             "type": "array",
             "items": {

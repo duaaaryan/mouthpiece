@@ -1,5 +1,6 @@
 import { z } from "zod";
 import catalogue from "./instruments.json";
+import { MasterSchema, MixSchema } from "./mix-schema";
 
 export const TONICS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
 export const MODES = ["major", "minor"] as const;
@@ -36,6 +37,8 @@ export const LayerSchema = z.strictObject({
   kind: z.enum(LAYER_KINDS),
   instrument: z.string(),
   muted: z.boolean(),
+  solo: z.boolean().optional(),
+  mix: MixSchema.optional(),
   notes: z.array(NoteSchema),
 });
 
@@ -47,6 +50,7 @@ export const LoopSchema = z.strictObject({
   bars: z.union([z.literal(1), z.literal(2), z.literal(4), z.literal(8), z.literal(16)]),
   key: z.strictObject({ tonic: z.enum(TONICS), mode: z.enum(MODES) }),
   style: z.enum(STYLES),
+  master: MasterSchema.optional(),
   layers: z.array(LayerSchema),
 });
 
@@ -139,6 +143,8 @@ export function withLayer(loop: Loop, id: string, notes: Note[], instrument?: st
     kind,
     instrument: instrument ?? existing?.instrument ?? DEFAULT_INSTRUMENT[kind],
     muted: existing?.muted ?? false,
+    ...(existing?.solo ? { solo: true } : {}),
+    ...(existing?.mix ? { mix: existing.mix } : {}),
     notes,
   };
   const layers = existing

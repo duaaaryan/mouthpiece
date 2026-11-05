@@ -1,6 +1,7 @@
 import { Midi } from "@tonejs/midi";
 import catalogue from "./instruments.json";
 import { TONICS, type Key, type Layer, type Loop } from "./loop";
+import { trackMix } from "./mix";
 
 const PPQ = 480;
 const DRUM_CHANNEL = 9;
@@ -26,7 +27,7 @@ function writeKeySignature(bytes: Uint8Array, key: Key): Uint8Array {
 
 const SAMPLED: Record<string, { program: number }> = catalogue.sampled;
 
-function addLayer(midi: Midi, layer: Layer): void {
+function addLayer(midi: Midi, layer: Layer, loop: Loop): void {
   const track = midi.addTrack();
   track.name = layer.name ?? layer.kind;
   if (layer.kind === "drums") {
@@ -34,6 +35,10 @@ function addLayer(midi: Midi, layer: Layer): void {
   } else {
     track.instrument.number = SAMPLED[layer.instrument]?.program ?? 0;
   }
+  // Fader and pan travel as controllers, so a DAW opens the track roughly balanced.
+  const { gainDb, pan } = trackMix(loop, layer);
+  track.addCC({ number: 7, ticks: 0, value: Math.min(1, 0.8 * 10 ** (gainDb / 40)) });
+  track.addCC({ number: 10, ticks: 0, value: (pan + 1) / 2 });
   for (const note of layer.notes) {
     track.addNote({
       midi: note.pitch,
@@ -55,7 +60,7 @@ export function loopToMidi(loop: Loop): Uint8Array {
     scale: loop.key.mode,
   });
   midi.header.update();
-  loop.layers.filter((layer) => !layer.muted).forEach((layer) => addLayer(midi, layer));
+  loop.layers.filter((layer) => !layer.muted).forEach((layer) => addLayer(midi, layer, loop));
   return writeKeySignature(midi.toArray(), loop.key);
 }
 
