@@ -46,6 +46,8 @@ export async function POST(request: Request) {
           onRetry: () => send({ type: "retry" }),
           onSearch: () => send({ type: "search" }),
         });
+        const { usage } = result;
+        console.log(`Edit tokens: ${usage.cache_read_input_tokens} cached, ${usage.cache_creation_input_tokens} written, ${usage.input_tokens} new, ${usage.output_tokens} out`);
         send({ type: "done", ...result });
       } catch (error) {
         console.warn(`Edit refused: "${instruction}":`, error instanceof Error ? error.message : error);

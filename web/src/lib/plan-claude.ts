@@ -106,6 +106,14 @@ interface ParsedReply {
   stop_reason?: string | null;
   parsed_output?: unknown;
   content?: ReplyBlock[];
+  usage?: Partial<TokenUsage>;
+}
+
+export interface TokenUsage {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens: number;
+  cache_creation_input_tokens: number;
 }
 
 interface ReplyBlock {
@@ -170,7 +178,7 @@ export async function planWithClaude(
   loop: Loop,
   instruction: string,
   options: PlanOptions = {},
-): Promise<EditPlan & { searches: string[]; searchFailures: string[] }> {
+): Promise<EditPlan & { searches: string[]; searchFailures: string[]; usage: TokenUsage }> {
   const { client = new Anthropic() as unknown as PlanClient, rejection, onOps, onSearch } = options;
   const retry = rejection ? `\n\nYour last plan was rejected: ${rejection} Send a corrected plan.` : "";
   const messages: { role: string; content: unknown }[] = [
@@ -178,6 +186,7 @@ export async function planWithClaude(
   ];
   const searches: string[] = [];
   const searchFailures: string[] = [];
+  const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
 
   for (let turn = 0; turn <= MAX_CONTINUES; turn += 1) {
     const params = {
@@ -189,7 +198,9 @@ export async function planWithClaude(
       // Results come straight to Claude. The default routes them through code Claude writes on the
       // spot, and at low effort a failed snippet reads as a failed search.
       tools: [{ type: "web_search_20260209", name: "web_search", max_uses: MAX_SEARCHES, allowed_callers: ["direct"] }],
-      system: SYSTEM,
+      // The loop and request change every time, so the cache point sits just before them. An hour
+      // outlasts the gaps while someone listens or records, and each read restarts the timer.
+      system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral", ttl: "1h" } }],
       messages,
     };
     const stream = client.beta.messages.stream(params as never);
@@ -207,6 +218,7 @@ export async function planWithClaude(
       if (event.type === "content_block_start" && event.content_block?.name === "web_search") onSearch?.();
     });
     const reply = await stream.finalMessage();
+    for (const name of Object.keys(usage) as (keyof TokenUsage)[]) usage[name] += reply.usage?.[name] ?? 0;
     const { found, failed } = searchesIn(reply);
     searches.push(...found);
     searchFailures.push(...failed);
@@ -218,7 +230,7 @@ export async function planWithClaude(
     if (reply.stop_reason === "max_tokens") throw new PlanFailed("That edit was too long. Try a smaller request.");
     const plan = EditPlanSchema.safeParse(reply.parsed_output);
     if (!plan.success) throw new PlanFailed("Claude returned an edit we could not read. Try again.");
-    return { ...plan.data, searches, searchFailures };
+    return { ...plan.data, searches, searchFailures, usage };
   }
   throw new PlanFailed("Claude's research took too long. Try a narrower request.");
 }

@@ -1,6 +1,6 @@
 import type { Loop } from "./loop";
 import { applyPlan, EditRejected, type EditOp } from "./ops";
-import { planWithClaude, type PlanClient } from "./plan-claude";
+import { planWithClaude, type PlanClient, type TokenUsage } from "./plan-claude";
 
 export interface EditResult {
   loop: Loop;
@@ -8,6 +8,7 @@ export interface EditResult {
   explanation: string;
   searches: string[];
   searchFailures: string[];
+  usage: TokenUsage;
 }
 
 export function aiReady(env: Record<string, string | undefined> = process.env): boolean {
@@ -29,7 +30,7 @@ export async function editLoop(loop: Loop, instruction: string, options: EditOpt
   const { client, onOps, onRetry, onSearch } = options;
   const plan = await planWithClaude(loop, instruction, { client, onOps, onSearch });
   try {
-    return { ...applyPlan(loop, plan.ops), explanation: plan.explanation, searches: plan.searches, searchFailures: plan.searchFailures };
+    return { ...applyPlan(loop, plan.ops), explanation: plan.explanation, searches: plan.searches, searchFailures: plan.searchFailures, usage: plan.usage };
   } catch (error) {
     if (!(error instanceof EditRejected)) throw error;
     onRetry?.();
@@ -39,6 +40,7 @@ export async function editLoop(loop: Loop, instruction: string, options: EditOpt
       explanation: retry.explanation,
       searches: [...plan.searches, ...retry.searches],
       searchFailures: [...plan.searchFailures, ...retry.searchFailures],
+      usage: retry.usage,
     };
   }
 }

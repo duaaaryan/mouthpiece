@@ -124,6 +124,35 @@ describe("Claude planner", () => {
     expect(JSON.stringify(client.calls[0])).toContain("web_search_20260209");
   });
 
+  it("caches the system prompt and keeps the loop and request after the cache point", async () => {
+    const client = sequenceClient([answer([])]);
+    await editLoop(melodyLoop(), "faster", { client });
+    const { system, messages } = client.calls[0] as { system: { text: string; cache_control: object }[]; messages: { content: string }[] };
+    expect(system).toHaveLength(1);
+    expect(system[0].cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+    expect(system[0].text).not.toContain("A minor");
+    expect(messages[0].content).toContain("Request: faster");
+  });
+
+  it("sends a byte-identical cached prefix for different loops", async () => {
+    const client = sequenceClient([answer([]), answer([])]);
+    await editLoop(melodyLoop("minor"), "faster", { client });
+    await editLoop(melodyLoop("major"), "write a solo", { client });
+    const prefix = (call: unknown) => {
+      const { tools, system, output_config } = call as Record<string, unknown>;
+      return JSON.stringify({ tools, system, output_config });
+    };
+    expect(prefix(client.calls[0])).toBe(prefix(client.calls[1]));
+  });
+
+  it("adds up tokens across turns, so cache hits can be watched", async () => {
+    const paused = { stop_reason: "pause_turn", content: [], usage: { cache_read_input_tokens: 100, input_tokens: 5 } };
+    const final = { ...answer([]), usage: { cache_read_input_tokens: 200, input_tokens: 7 } };
+    const result = await editLoop(melodyLoop(), "bossa", { client: sequenceClient([paused, final]) });
+    expect(result.usage.cache_read_input_tokens).toBe(300);
+    expect(result.usage.input_tokens).toBe(12);
+  });
+
   it("asks for results directly, because code-filtered results made searches fail", async () => {
     const client = sequenceClient([answer([])]);
     await editLoop(melodyLoop(), "faster", { client });
@@ -158,7 +187,7 @@ describe("Claude planner", () => {
   });
 
   it("describes loops for the prompt", () => {
-    expect(describeLoop(melodyLoop())).toContain("melody, soft lead:");
+    expect(describeLoop(melodyLoop())).toContain("melody, voices:");
   });
 
   it("knows whether a key is configured", () => {
