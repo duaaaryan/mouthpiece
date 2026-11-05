@@ -6,7 +6,7 @@ import { LoopSchema } from "@/lib/loop";
 import { EditRejected } from "@/lib/ops";
 import { PlanFailed } from "@/lib/plan-claude";
 
-const Body = z.object({ loop: LoopSchema, instruction: z.string().trim().min(1).max(500) });
+const Body = z.object({ loop: z.unknown(), instruction: z.string().trim().min(1) });
 const NO_KEY = "AI edits are off. Add ANTHROPIC_API_KEY to web/.env.local and restart the app.";
 
 function plainError(error: unknown): string {
@@ -24,11 +24,18 @@ export function GET() {
 export async function POST(request: Request) {
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) {
-    return NextResponse.json({ error: "Send a loop and an instruction." }, { status: 400 });
+    return NextResponse.json({ error: "Type what you want to change, then try again." }, { status: 400 });
+  }
+  const parsedLoop = LoopSchema.safeParse(body.data.loop);
+  if (!parsedLoop.success) {
+    const issue = parsedLoop.error.issues[0];
+    console.warn(`Unreadable loop at ${issue?.path.join(".")}: ${issue?.message}`);
+    return NextResponse.json({ error: "This loop could not be read. Reload the page and try again." }, { status: 400 });
   }
   if (!aiReady()) return NextResponse.json({ error: NO_KEY }, { status: 503 });
 
-  const { loop, instruction } = body.data;
+  const loop = parsedLoop.data;
+  const { instruction } = body.data;
   const encoder = new TextEncoder();
   const events = new ReadableStream({
     async start(controller) {

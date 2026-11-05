@@ -22,7 +22,20 @@ describe("edit route", () => {
     expect((await response.json()).error).toContain("ANTHROPIC_API_KEY");
   });
 
-  it("rejects a malformed request", async () => {
-    expect((await post({ instruction: "improvise" })).status).toBe(400);
+  it("puts no limit on how long an instruction can be", async () => {
+    const response = await post({ loop: melodyLoop(), instruction: "more strings ".repeat(2000) });
+    expect(response.status).toBe(503); // past validation, stopped only by the missing key
+  });
+
+  it("asks for an instruction when there is none", async () => {
+    const response = await post({ loop: melodyLoop(), instruction: "   " });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("Type what you want");
+  });
+
+  it("says when the loop itself is the problem", async () => {
+    const response = await post({ loop: { name: "broken" }, instruction: "improvise" });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("loop could not be read");
   });
 });
