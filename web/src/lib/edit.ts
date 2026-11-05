@@ -6,23 +6,33 @@ export interface EditResult {
   loop: Loop;
   ops: EditOp[];
   explanation: string;
+  searches: string[];
 }
 
 export function aiReady(env: Record<string, string | undefined> = process.env): boolean {
   return Boolean(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN);
 }
 
+export interface EditOptions {
+  client?: PlanClient;
+  onOps?: (ops: unknown[]) => void;
+  onRetry?: () => void;
+  onSearch?: () => void;
+}
+
 /**
  * Asks Claude for a plan and applies it. A rejected plan goes back once with the reason, because
  * Claude can usually correct it. Any other failure throws, and the caller keeps its loop.
  */
-export async function editLoop(loop: Loop, instruction: string, client?: PlanClient): Promise<EditResult> {
-  const plan = await planWithClaude(loop, instruction, client);
+export async function editLoop(loop: Loop, instruction: string, options: EditOptions = {}): Promise<EditResult> {
+  const { client, onOps, onRetry, onSearch } = options;
+  const plan = await planWithClaude(loop, instruction, { client, onOps, onSearch });
   try {
-    return { ...applyPlan(loop, plan.ops), explanation: plan.explanation };
+    return { ...applyPlan(loop, plan.ops), explanation: plan.explanation, searches: plan.searches };
   } catch (error) {
     if (!(error instanceof EditRejected)) throw error;
-    const retry = await planWithClaude(loop, instruction, client, error.message);
-    return { ...applyPlan(loop, retry.ops), explanation: retry.explanation };
+    onRetry?.();
+    const retry = await planWithClaude(loop, instruction, { client, onOps, onSearch, rejection: error.message });
+    return { ...applyPlan(loop, retry.ops), explanation: retry.explanation, searches: [...plan.searches, ...retry.searches] };
   }
 }

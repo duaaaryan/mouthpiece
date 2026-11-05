@@ -232,6 +232,35 @@ export function applyOp(loop: Loop, op: EditOp): Loop {
   }
 }
 
+type DraftNote = Record<keyof Note, unknown>;
+
+function isWholeNote(note: unknown): note is Note {
+  const { pitch, start, duration, velocity } = (note ?? {}) as DraftNote;
+  return [pitch, start, duration, velocity].every((value) => typeof value === "number");
+}
+
+/**
+ * What the loop looks like so far while a plan is still arriving. Unfinished or unsafe steps are
+ * skipped, because this is only a preview: nothing is kept until applyPlan accepts the whole plan.
+ */
+export function previewPlan(loop: Loop, rawOps: unknown[]): Loop {
+  let next = loop;
+  for (const raw of rawOps) {
+    const draft = raw as { op?: string; notes?: unknown };
+    const whole = draft.op === "write_notes" && Array.isArray(draft.notes)
+      ? { ...draft, notes: draft.notes.filter(isWholeNote) }
+      : raw;
+    const parsed = EditOpSchema.safeParse(whole);
+    if (!parsed.success) continue;
+    try {
+      next = applyOp(next, parsed.data);
+    } catch (error) {
+      if (!(error instanceof EditRejected)) throw error;
+    }
+  }
+  return next;
+}
+
 /** All or nothing. Throws EditRejected and leaves the input loop untouched on any failure. */
 export function applyPlan(loop: Loop, rawOps: unknown): { loop: Loop; ops: EditOp[] } {
   const parsed = z.array(EditOpSchema).safeParse(rawOps);

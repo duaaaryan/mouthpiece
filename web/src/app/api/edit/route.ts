@@ -9,33 +9,44 @@ import { PlanFailed } from "@/lib/plan-claude";
 const Body = z.object({ loop: LoopSchema, instruction: z.string().trim().min(1).max(500) });
 const NO_KEY = "AI edits are off. Add ANTHROPIC_API_KEY to web/.env.local and restart the app.";
 
+function plainError(error: unknown): string {
+  if (error instanceof EditRejected || error instanceof PlanFailed) return error.message;
+  if (error instanceof Anthropic.RateLimitError) return "Claude is busy. Try again in a moment.";
+  if (error instanceof Anthropic.AuthenticationError) return "Claude rejected the API key. Check web/.env.local.";
+  return "Could not reach Claude. Your loop is unchanged.";
+}
+
 export function GET() {
   return NextResponse.json({ ready: aiReady() });
 }
 
+/** Replies with one JSON event per line, so notes reach the timeline as Claude writes them. */
 export async function POST(request: Request) {
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) {
     return NextResponse.json({ error: "Send a loop and an instruction." }, { status: 400 });
   }
   if (!aiReady()) return NextResponse.json({ error: NO_KEY }, { status: 503 });
-  try {
-    return NextResponse.json(await editLoop(body.data.loop, body.data.instruction));
-  } catch (error) {
-    if (error instanceof EditRejected || error instanceof PlanFailed) {
-      console.warn(`Edit refused: "${body.data.instruction}": ${error.message}`);
-      return NextResponse.json({ error: error.message }, { status: 422 });
-    }
-    if (error instanceof Anthropic.RateLimitError) {
-      return NextResponse.json({ error: "Claude is busy. Try again in a moment." }, { status: 429 });
-    }
-    if (error instanceof Anthropic.AuthenticationError) {
-      return NextResponse.json({ error: "Claude rejected the API key. Check web/.env.local." }, { status: 502 });
-    }
-    if (error instanceof Anthropic.APIError) {
-      return NextResponse.json({ error: "Could not reach Claude. Your loop is unchanged." }, { status: 502 });
-    }
-    console.error(`Edit failed: "${body.data.instruction}":`, error);
-    throw error;
-  }
+
+  const { loop, instruction } = body.data;
+  const encoder = new TextEncoder();
+  const events = new ReadableStream({
+    async start(controller) {
+      const send = (event: object) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      try {
+        const result = await editLoop(loop, instruction, {
+          onOps: (ops) => send({ type: "partial", ops }),
+          onRetry: () => send({ type: "retry" }),
+          onSearch: () => send({ type: "search" }),
+        });
+        send({ type: "done", ...result });
+      } catch (error) {
+        console.warn(`Edit refused: "${instruction}":`, error instanceof Error ? error.message : error);
+        send({ type: "error", error: plainError(error) });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(events, { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-cache" } });
 }

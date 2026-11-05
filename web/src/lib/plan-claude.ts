@@ -3,8 +3,11 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import catalogue from "./instruments.json";
 import { INSTRUMENTS, MAX_TRACKS, pitchName, type Layer, type Loop } from "./loop";
 import { EditPlanSchema, type EditPlan } from "./ops";
+import { partialOps } from "./partial-json";
 
 export const MODEL = "claude-opus-5-5";
+const MAX_SEARCHES = 3;
+const MAX_CONTINUES = 3;
 const EFFORT = process.env.MOUTHPIECE_EDIT_EFFORT ?? "low";
 
 const SAMPLED: Record<string, { family: string; octaves: number[] }> = catalogue.sampled;
@@ -52,6 +55,11 @@ the part. Blend timbres that sit well together and leave them room, such as a wa
 clear lead. When asked for a variation or a different take, make it audibly different: give most
 tracks a new sound, and rewrite parts so they suit those sounds, keeping the person's melody notes.
 
+You can search the web. Do it when a request names an artist, song, film, genre, era or technique
+and you need facts about its tempo, groove, instrumentation or harmony. Skip it for ordinary edits.
+Use what you learn to shape your own parts. Capture a feel, and never reproduce a copyrighted melody,
+riff or bassline.
+
 Other operations:
 - add_chords takes one scale degree per bar, 0 for the tonic through 6, and repeats it to fill the
   loop. Choose the progression yourself by reading the melody. Check which chord tones each bar
@@ -95,34 +103,97 @@ export function describeLoop(loop: Loop): string {
 interface ParsedReply {
   stop_reason?: string | null;
   parsed_output?: unknown;
+  content?: { type: string; name?: string; input?: { query?: string } }[];
+}
+
+interface StreamEvent {
+  type: string;
+  content_block?: { type: string; name?: string };
+}
+
+interface PlanStream {
+  on: {
+    (event: "text", listener: (delta: string, snapshot: string) => void): unknown;
+    (event: "streamEvent", listener: (event: StreamEvent) => void): unknown;
+  };
+  finalMessage: () => PromiseLike<ParsedReply>;
 }
 
 export interface PlanClient {
-  beta: { messages: { parse: (params: never) => PromiseLike<ParsedReply> } };
+  beta: { messages: { stream: (params: never) => PlanStream } };
 }
 
 export class PlanFailed extends Error {}
 
+export interface PlanOptions {
+  client?: PlanClient;
+  rejection?: string;
+  onOps?: (ops: unknown[]) => void;
+  onSearch?: () => void;
+}
+
+/** A note-by-note progress mark, so listeners only hear about real changes. */
+function progress(ops: unknown[]): number {
+  return ops.reduce<number>((total, op) => {
+    const notes = (op as { notes?: unknown[] }).notes;
+    return total + 1 + (Array.isArray(notes) ? notes.length : 0);
+  }, 0);
+}
+
+function searchesIn(reply: ParsedReply): string[] {
+  return (reply.content ?? [])
+    .filter((block) => block.type === "server_tool_use" && block.name === "web_search")
+    .flatMap((block) => (block.input?.query ? [block.input.query] : []));
+}
+
 export async function planWithClaude(
   loop: Loop,
   instruction: string,
-  client: PlanClient = new Anthropic() as unknown as PlanClient,
-  rejection?: string,
-): Promise<EditPlan> {
+  options: PlanOptions = {},
+): Promise<EditPlan & { searches: string[] }> {
+  const { client = new Anthropic() as unknown as PlanClient, rejection, onOps, onSearch } = options;
   const retry = rejection ? `\n\nYour last plan was rejected: ${rejection} Send a corrected plan.` : "";
-  const params = {
-    model: MODEL,
-    max_tokens: 8000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: EFFORT, format: betaZodOutputFormat(EditPlanSchema) },
-    system: SYSTEM,
-    messages: [{ role: "user", content: `${describeLoop(loop)}\n\nRequest: ${instruction}${retry}` }],
-  };
-  const reply = await client.beta.messages.parse(params as never);
-  if (reply.stop_reason === "refusal") throw new PlanFailed("Claude declined this request.");
-  if (reply.stop_reason === "max_tokens") throw new PlanFailed("That edit was too long. Try a smaller request.");
-  const plan = EditPlanSchema.safeParse(reply.parsed_output);
-  if (!plan.success) throw new PlanFailed("Claude returned an edit we could not read. Try again.");
-  return plan.data;
+  const messages: { role: string; content: unknown }[] = [
+    { role: "user", content: `${describeLoop(loop)}\n\nRequest: ${instruction}${retry}` },
+  ];
+  const searches: string[] = [];
+
+  for (let turn = 0; turn <= MAX_CONTINUES; turn += 1) {
+    const params = {
+      model: MODEL,
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: EFFORT, format: betaZodOutputFormat(EditPlanSchema) },
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: MAX_SEARCHES }],
+      system: SYSTEM,
+      messages,
+    };
+    const stream = client.beta.messages.stream(params as never);
+    let seen = 0;
+    stream.on("text", (_delta, snapshot) => {
+      if (!onOps) return;
+      const ops = partialOps(snapshot);
+      const mark = progress(ops);
+      if (mark > seen) {
+        seen = mark;
+        onOps(ops);
+      }
+    });
+    stream.on("streamEvent", (event) => {
+      if (event.type === "content_block_start" && event.content_block?.name === "web_search") onSearch?.();
+    });
+    const reply = await stream.finalMessage();
+    searches.push(...searchesIn(reply));
+    if (reply.stop_reason === "pause_turn") {
+      messages.push({ role: "assistant", content: reply.content });
+      continue;
+    }
+    if (reply.stop_reason === "refusal") throw new PlanFailed("Claude declined this request.");
+    if (reply.stop_reason === "max_tokens") throw new PlanFailed("That edit was too long. Try a smaller request.");
+    const plan = EditPlanSchema.safeParse(reply.parsed_output);
+    if (!plan.success) throw new PlanFailed("Claude returned an edit we could not read. Try again.");
+    return { ...plan.data, searches };
+  }
+  throw new PlanFailed("Claude's research took too long. Try a narrower request.");
 }

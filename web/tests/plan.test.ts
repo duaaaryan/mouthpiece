@@ -5,42 +5,41 @@ import { EditPlanSchema, EditRejected } from "@/lib/ops";
 import { describeLoop, MODEL, PlanFailed, planWithClaude, type PlanClient } from "@/lib/plan-claude";
 import { melodyLoop } from "./fixtures";
 
-function fakeClient(reply: object): PlanClient & { calls: unknown[] } {
+function sequenceClient(replies: (object & { chunks?: string[] })[]): PlanClient & { calls: unknown[] } {
   const calls: unknown[] = [];
   return {
     calls,
     beta: {
       messages: {
-        parse: vi.fn(async (params: unknown) => {
+        stream: vi.fn((params: unknown) => {
+          const reply = replies[calls.length];
           calls.push(params);
-          return reply;
+          let listener: (delta: string, snapshot: string) => void = () => {};
+          return {
+            on: (event: string, callback: typeof listener) => { if (event === "text") listener = callback; },
+            finalMessage: async () => {
+              let snapshot = "";
+              for (const chunk of reply.chunks ?? []) {
+                snapshot += chunk;
+                listener(chunk, snapshot);
+              }
+              return reply;
+            },
+          };
         }) as never,
       },
     },
   };
 }
 
-function sequenceClient(replies: object[]): PlanClient & { calls: unknown[] } {
-  const calls: unknown[] = [];
-  return {
-    calls,
-    beta: {
-      messages: {
-        parse: vi.fn(async (params: unknown) => {
-          calls.push(params);
-          return replies[calls.length - 1];
-        }) as never,
-      },
-    },
-  };
-}
+const fakeClient = (reply: object) => sequenceClient([reply, reply]);
 
 const answer = (ops: object[], explanation = "ok") => ({ stop_reason: "end_turn", parsed_output: { ops, explanation } });
 
 describe("Claude planner", () => {
   it("sends the model, the fallback beta and every note of the loop", async () => {
     const client = fakeClient(answer([]));
-    await planWithClaude(melodyLoop(), "improvise", client);
+    await planWithClaude(melodyLoop(), "improvise", { client });
     const params = client.calls[0] as Record<string, never>;
     expect(params.model).toBe(MODEL);
     expect(params.fallbacks).toBe("default");
@@ -59,7 +58,7 @@ describe("Claude planner", () => {
   it("applies notes Claude wrote", async () => {
     const notes = [{ pitch: 76, start: 0.5, duration: 1, velocity: 0.7 }];
     const client = fakeClient(answer([{ op: "write_notes", layer: "improv", notes }], "Answered the melody."));
-    const result = await editLoop(melodyLoop(), "improvise", client);
+    const result = await editLoop(melodyLoop(), "improvise", { client });
     expect(result.explanation).toBe("Answered the melody.");
     expect(result.loop.layers.map((layer) => layer.kind)).toEqual(["melody", "improv"]);
   });
@@ -67,7 +66,7 @@ describe("Claude planner", () => {
   it("gives Claude one chance to fix a rejected plan, and tells it why", async () => {
     const replies = [answer([{ op: "set_tempo", bpm: 9000 }]), answer([{ op: "set_tempo", bpm: 120 }], "Faster.")];
     const client = sequenceClient(replies);
-    const result = await editLoop(melodyLoop(), "faster", client);
+    const result = await editLoop(melodyLoop(), "faster", { client });
     expect(result.loop.bpm).toBe(120);
     expect(client.calls).toHaveLength(2);
     expect(JSON.stringify(client.calls[1])).toContain("Tempo must be");
@@ -77,7 +76,7 @@ describe("Claude planner", () => {
     const start = melodyLoop();
     const bad = answer([{ op: "set_tempo", bpm: 9000 }]);
     const client = sequenceClient([bad, bad]);
-    await expect(editLoop(start, "faster", client)).rejects.toThrow(EditRejected);
+    await expect(editLoop(start, "faster", { client })).rejects.toThrow(EditRejected);
     expect(client.calls).toHaveLength(2);
     expect(start.bpm).toBe(100);
   });
@@ -87,8 +86,52 @@ describe("Claude planner", () => {
     [{ stop_reason: "max_tokens" }, /too long/],
     [{ stop_reason: "end_turn", parsed_output: { nonsense: true } }, /could not read/],
   ])("fails plainly on %j", async (reply, reason) => {
-    await expect(editLoop(melodyLoop(), "sadder", fakeClient(reply))).rejects.toThrow(reason);
-    await expect(editLoop(melodyLoop(), "sadder", fakeClient(reply))).rejects.toBeInstanceOf(PlanFailed);
+    await expect(editLoop(melodyLoop(), "sadder", { client: fakeClient(reply) })).rejects.toThrow(reason);
+    await expect(editLoop(melodyLoop(), "sadder", { client: fakeClient(reply) })).rejects.toBeInstanceOf(PlanFailed);
+  });
+
+  it("reports notes as they arrive, and reports each one once", async () => {
+    const note = (pitch: number) => `{"pitch":${pitch},"start":0,"duration":1,"velocity":0.8}`;
+    const text = `{"ops":[{"op":"write_notes","layer":"improv","notes":[${note(76)},${note(74)}]}],"explanation":"Hi."}`;
+    const reply = {
+      stop_reason: "end_turn",
+      parsed_output: JSON.parse(text),
+      chunks: text.match(/.{1,9}/g) as string[],
+    };
+    const seen: number[] = [];
+    await editLoop(melodyLoop(), "improvise", {
+      client: sequenceClient([reply]),
+      onOps: (ops) => seen.push(((ops.at(-1) as { notes?: unknown[] })?.notes ?? []).length),
+    });
+    expect(seen.at(-1)).toBe(2);
+    expect(new Set(seen.slice(1)).size).toBe(seen.length - 1);
+  });
+
+  it("offers Claude web search and reports what it looked up", async () => {
+    const reply = {
+      ...answer([{ op: "set_tempo", bpm: 120 }]),
+      content: [{ type: "server_tool_use", name: "web_search", input: { query: "afrobeats groove" } }],
+    };
+    const client = sequenceClient([reply]);
+    const result = await editLoop(melodyLoop(), "make it afrobeats", { client });
+    expect(result.searches).toEqual(["afrobeats groove"]);
+    expect(JSON.stringify(client.calls[0])).toContain("web_search_20260209");
+  });
+
+  it("continues a turn the server paused during a search", async () => {
+    const paused = { stop_reason: "pause_turn", content: [{ type: "server_tool_use", name: "web_search", input: { query: "bossa nova" } }] };
+    const client = sequenceClient([paused, answer([{ op: "set_tempo", bpm: 120 }])]);
+    const result = await editLoop(melodyLoop(), "bossa", { client });
+    expect(client.calls).toHaveLength(2);
+    expect(result.searches).toEqual(["bossa nova"]);
+    expect(result.loop.bpm).toBe(120);
+  });
+
+  it("says when it retries, so a preview can be dropped", async () => {
+    const onRetry = vi.fn();
+    const client = sequenceClient([answer([{ op: "set_tempo", bpm: 9000 }]), answer([{ op: "set_tempo", bpm: 90 }])]);
+    await editLoop(melodyLoop(), "faster", { client, onRetry });
+    expect(onRetry).toHaveBeenCalledOnce();
   });
 
   it("describes loops for the prompt", () => {
