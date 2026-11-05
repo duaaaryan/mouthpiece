@@ -147,6 +147,7 @@ export class PlanFailed extends Error {}
 export interface PlanOptions {
   client?: PlanClient;
   rejection?: string;
+  model?: string;
   onOps?: (ops: unknown[]) => void;
   onSearch?: () => void;
 }
@@ -179,7 +180,12 @@ export async function planWithClaude(
   instruction: string,
   options: PlanOptions = {},
 ): Promise<EditPlan & { searches: string[]; searchFailures: string[]; usage: TokenUsage }> {
-  const { client = new Anthropic() as unknown as PlanClient, rejection, onOps, onSearch } = options;
+  const { client = new Anthropic() as unknown as PlanClient, rejection, model = MODEL, onOps, onSearch } = options;
+  // Haiku has no server-side fallback and only the basic search tool.
+  const haiku = model.includes("haiku");
+  const search = haiku
+    ? { type: "web_search_20250305", name: "web_search", max_uses: MAX_SEARCHES }
+    : { type: "web_search_20260209", name: "web_search", max_uses: MAX_SEARCHES, allowed_callers: ["direct"] };
   const retry = rejection ? `\n\nYour last plan was rejected: ${rejection} Send a corrected plan.` : "";
   const messages: { role: string; content: unknown }[] = [
     { role: "user", content: `${describeLoop(loop)}\n\nRequest: ${instruction}${retry}` },
@@ -190,14 +196,13 @@ export async function planWithClaude(
 
   for (let turn = 0; turn <= MAX_CONTINUES; turn += 1) {
     const params = {
-      model: MODEL,
+      model,
       max_tokens: 64000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...(haiku ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
       output_config: { effort: EFFORT, format: betaZodOutputFormat(EditPlanSchema) },
       // Results come straight to Claude. The default routes them through code Claude writes on the
       // spot, and at low effort a failed snippet reads as a failed search.
-      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: MAX_SEARCHES, allowed_callers: ["direct"] }],
+      tools: [search],
       // The loop and request change every time, so the cache point sits just before them. An hour
       // outlasts the gaps while someone listens or records, and each read restarts the timer.
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral", ttl: "1h" } }],

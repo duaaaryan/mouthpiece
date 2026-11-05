@@ -1,0 +1,8 @@
+[
+  { "song": "Billie Jean by Michael Jackson", "bpm": 117, "key": "F# minor" },
+  { "song": "Superstition by Stevie Wonder", "bpm": 101, "key": "D# minor" },
+  { "song": "Seven Nation Army by The White Stripes", "bpm": 124, "key": "E minor" },
+  { "song": "Smells Like Teen Spirit by Nirvana", "bpm": 117, "key": "F minor" },
+  { "song": "Get Lucky by Daft Punk", "bpm": 116, "key": "F# minor" },
+  { "song": "Lose Yourself by Eminem", "bpm": 86, "key": "D minor" }
+]

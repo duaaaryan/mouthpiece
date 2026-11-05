@@ -20,6 +20,7 @@ export interface EditOptions {
   onOps?: (ops: unknown[]) => void;
   onRetry?: () => void;
   onSearch?: () => void;
+  model?: string;
 }
 
 /**
@@ -27,14 +28,14 @@ export interface EditOptions {
  * Claude can usually correct it. Any other failure throws, and the caller keeps its loop.
  */
 export async function editLoop(loop: Loop, instruction: string, options: EditOptions = {}): Promise<EditResult> {
-  const { client, onOps, onRetry, onSearch } = options;
-  const plan = await planWithClaude(loop, instruction, { client, onOps, onSearch });
+  const { client, onOps, onRetry, onSearch, model } = options;
+  const plan = await planWithClaude(loop, instruction, { client, onOps, onSearch, model });
   try {
     return { ...applyPlan(loop, plan.ops), explanation: plan.explanation, searches: plan.searches, searchFailures: plan.searchFailures, usage: plan.usage };
   } catch (error) {
     if (!(error instanceof EditRejected)) throw error;
     onRetry?.();
-    const retry = await planWithClaude(loop, instruction, { client, onOps, onSearch, rejection: error.message });
+    const retry = await planWithClaude(loop, instruction, { client, onOps, onSearch, model, rejection: error.message });
     return {
       ...applyPlan(loop, retry.ops),
       explanation: retry.explanation,
