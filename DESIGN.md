@@ -49,6 +49,12 @@ silk-screen labels, normal for reading. Sizes come from the scale 11, 13, 15, 22
 Spacing uses 4, 8, 12, 16, 24. **[auto: no raw padding, margin or gap]** Controls have a 3px
 radius and notes 1px. Nothing is pill-shaped.
 
+## Motion
+
+Things only move in time with the music. The playhead tracks the transport. Loading is a one-bar,
+16-step sequencer that runs at the loop's own tempo, and the timeline is swept while Claude listens.
+No spinners, skeletons or shimmer. With reduced motion the animation stops and the words remain.
+
 ## Copy
 
 Sentence case. Verbs on buttons. Errors say what happened and what to do next. Use the words a
@@ -61,6 +67,7 @@ producer uses: bars, click, take, lane.
 - Pill chips, gradients for decoration, glassmorphism, emoji as icons
 - Inter, Space Grotesk, JetBrains Mono as a personality
 - A saturated button for every action
+- Spinners, skeleton screens and shimmer
 - Centred hero copy in a tool
 
 Gradients are allowed only to draw the musical grid, because that is data and not decoration.

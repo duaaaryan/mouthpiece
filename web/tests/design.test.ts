@@ -41,6 +41,14 @@ describe("design standard (DESIGN.md)", () => {
     }
   });
 
+  it("has no spinners or shimmer", () => {
+    expect(rules.match(/@keyframes\s+(?!step|listen)\w+/g)).toBeNull();
+  });
+
+  it("stops animation for people who ask for reduced motion", () => {
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.sequencer i \{ animation: none; \}/);
+  });
+
   it("has no pill shapes on controls", () => {
     expect(rules.match(/border-radius:\s*999/g)).toBeNull();
   });
