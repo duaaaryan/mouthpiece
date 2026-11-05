@@ -185,9 +185,9 @@ input[type="number"], select, .dock input {
 
 .segments { display: flex; }
 .segments button {
-  width: 28px;
+  min-width: 28px;
+  padding-inline: var(--space-1);
   height: 28px;
-  padding: 0;
   background: var(--field);
   border: 1px solid var(--rule);
   border-left-width: 0;

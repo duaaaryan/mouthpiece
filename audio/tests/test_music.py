@@ -50,4 +50,5 @@ def test_snap_to_grid():
 def test_infer_bars_picks_the_smallest_fit():
     assert infer_bars(3.5) == 1
     assert infer_bars(7.0) == 2
-    assert infer_bars(100.0) == 8
+    assert infer_bars(30.0) == 8
+    assert infer_bars(100.0) == 16

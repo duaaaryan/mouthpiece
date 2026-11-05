@@ -59,8 +59,8 @@ def check_bpm(bpm: float) -> None:
 
 
 def check_bars(bars: int | None) -> None:
-    if bars is not None and bars not in (1, 2, 4, 8):
-        raise HTTPException(status_code=422, detail="bars must be 1, 2, 4 or 8.")
+    if bars is not None and bars not in (1, 2, 4, 8, 16):
+        raise HTTPException(status_code=422, detail="bars must be 1, 2, 4, 8 or 16.")
 
 
 @asynccontextmanager

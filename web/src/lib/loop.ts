@@ -44,7 +44,7 @@ export const LoopSchema = z.strictObject({
   createdAt: z.string().optional(),
   name: z.string(),
   bpm: z.number().min(40).max(240),
-  bars: z.union([z.literal(1), z.literal(2), z.literal(4), z.literal(8)]),
+  bars: z.union([z.literal(1), z.literal(2), z.literal(4), z.literal(8), z.literal(16)]),
   key: z.strictObject({ tonic: z.enum(TONICS), mode: z.enum(MODES) }),
   style: z.enum(STYLES),
   layers: z.array(LayerSchema),
@@ -85,6 +85,26 @@ export function scaleClasses(key: Key): Set<number> {
 
 export function scaleSteps(mode: Key["mode"]): readonly number[] {
   return SCALES[mode];
+}
+
+/** Shortening trims. Extending repeats the loop to fill the new bars, as a producer would. */
+export function resizeLoop(loop: Loop, bars: Loop["bars"]): Loop {
+  const oldEnd = totalBeats(loop);
+  const end = bars * BEATS_PER_BAR;
+  const repeats = Math.ceil(end / oldEnd);
+  return {
+    ...loop,
+    bars,
+    layers: loop.layers.map((layer) => ({
+      ...layer,
+      notes: Array.from({ length: repeats }, (_, repeat) =>
+        layer.notes.map((note) => ({ ...note, start: note.start + repeat * oldEnd })),
+      )
+        .flat()
+        .filter((note) => note.start < end)
+        .map((note) => ({ ...note, duration: Math.min(note.duration, end - note.start) })),
+    })),
+  };
 }
 
 export function pitchName(pitch: number): string {

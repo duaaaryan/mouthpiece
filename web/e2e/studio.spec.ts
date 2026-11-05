@@ -254,6 +254,21 @@ test("a failed edit drops the preview and explains why", async ({ page }) => {
   await expect(page.getByTestId("track-horns")).toHaveCount(0);
 });
 
+test("extending the loop repeats it, up to 16 bars, and undo shortens it again", async ({ page }) => {
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  const notes = page.getByTestId("track-melody").getByTestId("note");
+  await expect(notes.first()).toBeVisible();
+  const before = await notes.count();
+  await page.getByRole("button", { name: "16 bars" }).click();
+  await expect(notes).toHaveCount(before * 8);
+  await expect(page.locator(".ruler span")).toHaveCount(16);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(1280);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(notes).toHaveCount(before);
+});
+
 test("New variation asks Claude for a fresh arrangement, and undo brings the old one back", async ({ page }) => {
   await fakeClaude(page, {
     "new variation": {

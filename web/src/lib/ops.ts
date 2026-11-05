@@ -25,7 +25,7 @@ import {
 } from "./loop";
 import { STYLE_INSTRUMENTS } from "./styles";
 
-const MAX_NOTES = 256;
+const MAX_NOTES = 2048;
 
 // Claude composes through these. Ranges are checked in applyOp so a bad value can be named.
 export const EditOpSchema = z.discriminatedUnion("op", [

@@ -11,7 +11,7 @@
     "createdAt": { "type": "string" },
     "name": { "type": "string" },
     "bpm": { "type": "number", "minimum": 40, "maximum": 240 },
-    "bars": { "enum": [1, 2, 4, 8] },
+    "bars": { "enum": [1, 2, 4, 8, 16] },
     "key": {
       "type": "object",
       "required": ["tonic", "mode"],

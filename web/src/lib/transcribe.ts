@@ -2,7 +2,7 @@ import type { Key, LayerKind, Note } from "./loop";
 
 export interface TranscribeReply {
   notes: Note[];
-  bars: 1 | 2 | 4 | 8;
+  bars: 1 | 2 | 4 | 8 | 16;
   key?: Key;
   detected_key?: Key;
   octaves_moved?: number;

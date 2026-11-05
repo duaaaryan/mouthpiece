@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findLayer, MAX_TRACKS, musicalViolations, type Loop } from "@/lib/loop";
+import { findLayer, MAX_TRACKS, musicalViolations, resizeLoop, type Loop } from "@/lib/loop";
 import { applyOp, applyPlan, EditRejected, type EditOp } from "@/lib/ops";
 import { melodyLoop } from "./fixtures";
 
@@ -39,6 +39,30 @@ describe("edit operations", () => {
   it("clamps double-time at the tempo ceiling", () => {
     const loop = run({ ...melodyLoop(), bpm: 200 }, { op: "set_feel", feel: "double" });
     expect(loop.bpm).toBe(240);
+  });
+
+  describe("resizing a loop", () => {
+    it("repeats the loop when extending", () => {
+      const start = melodyLoop();
+      const longer = resizeLoop(start, 4);
+      const notes = findLayer(longer, "melody")!.notes;
+      expect(longer.bars).toBe(4);
+      expect(notes).toHaveLength(start.layers[0].notes.length * 2);
+      expect(notes[8].start).toBe(8);
+      expect(musicalViolations(longer)).toEqual([]);
+    });
+
+    it("fills 16 bars from a 2-bar loop", () => {
+      const longer = resizeLoop(melodyLoop(), 16);
+      expect(longer.layers[0].notes).toHaveLength(64);
+      expect(Math.max(...longer.layers[0].notes.map((n) => n.start))).toBeLessThan(64);
+    });
+
+    it("trims when shortening, keeping notes inside the loop", () => {
+      const shorter = resizeLoop(melodyLoop(), 1);
+      expect(shorter.layers[0].notes.map((n) => n.start)).toEqual([0, 1, 2, 3]);
+      expect(musicalViolations(shorter)).toEqual([]);
+    });
   });
 
   it("repeats a chord progression to fill the loop", () => {
@@ -132,7 +156,7 @@ describe("edit operations", () => {
       ["a fractional pitch", { op: "write_notes", layer: "improv", notes: [note(69.5, 0)] }, /invalid value/],
       ["an unplayable pitch", { op: "write_notes", layer: "improv", notes: [note(127, 0)] }, /playable range/],
       ["an unknown drum", { op: "write_notes", layer: "drums", notes: [note(60, 0)] }, /not in the drum kit/],
-      ["too many notes", { op: "write_notes", layer: "improv", notes: Array.from({ length: 300 }, (_, i) => note(69, i)) }, /limit/],
+      ["too many notes", { op: "write_notes", layer: "improv", notes: Array.from({ length: 3000 }, (_, i) => note(69, i)) }, /limit/],
     ])("rejects %s", (_, op, message) => {
       expect(() => applyOp(melodyLoop(), op)).toThrow(message);
     });

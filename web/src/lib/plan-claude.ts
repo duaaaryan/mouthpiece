@@ -191,7 +191,7 @@ export async function planWithClaude(
   for (let turn = 0; turn <= MAX_CONTINUES; turn += 1) {
     const params = {
       model: MODEL,
-      max_tokens: 16000,
+      max_tokens: 64000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: EFFORT, format: betaZodOutputFormat(EditPlanSchema) },

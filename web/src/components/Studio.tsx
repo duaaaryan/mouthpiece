@@ -10,6 +10,7 @@ import {
   MAX_TRACKS,
   MODES,
   musicalViolations,
+  resizeLoop,
   STEPS_PER_BAR,
   TONICS,
   totalBeats,
@@ -304,19 +305,7 @@ export function Studio() {
   const rename = (track: string, name: string) =>
     setLoop({ ...loop, layers: loop.layers.map((l) => (l.id === track ? { ...l, name } : l)) });
 
-  const setBars = (bars: Loop["bars"]) => {
-    const limit = bars * 4;
-    change({
-      ...loop,
-      bars,
-      layers: loop.layers.map((layer) => ({
-        ...layer,
-        notes: layer.notes
-          .filter((n) => n.start < limit)
-          .map((n) => ({ ...n, duration: Math.min(n.duration, limit - n.start) })),
-      })),
-    });
-  };
+  const setBars = (bars: Loop["bars"]) => change(resizeLoop(loop, bars));
 
   const setKey = (value: string) => {
     if (value === "auto") {
@@ -431,7 +420,7 @@ export function Studio() {
           <fieldset className="field">
             <legend>Bars</legend>
             <div className="segments">
-              {([1, 2, 4, 8] as const).map((bars) => (
+              {([1, 2, 4, 8, 16] as const).map((bars) => (
                 <button key={bars} aria-pressed={loop.bars === bars} aria-label={`${bars} bars`} onClick={() => setBars(bars)}>{bars}</button>
               ))}
             </div>

@@ -101,7 +101,7 @@ def snap_to_grid(beats: float, grid: float = GRID) -> float:
 
 def infer_bars(last_beat: float) -> int:
     """Smallest supported loop length that holds the material."""
-    for bars in (1, 2, 4, 8):
+    for bars in (1, 2, 4, 8, 16):
         if last_beat <= bars * BEATS_PER_BAR + GRID:
             return bars
-    return 8
+    return 16
