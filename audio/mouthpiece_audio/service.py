@@ -16,7 +16,7 @@ from .melody import SR, load_basic_pitch_model, to_bass_register, transcribe_mel
 from .music import parse_key
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
-ENGINES = ("pyin", "basic-pitch")
+ENGINES = ("hybrid", "basic-pitch", "pyin")
 
 
 def read_audio(data: bytes, sr: int) -> np.ndarray:
@@ -59,7 +59,7 @@ async def melody(
     key: str | None = Form(None),
     bars: int | None = Form(None),
     layer: str = Form("melody"),
-    engine: str = Form("pyin"),
+    engine: str = Form("hybrid"),
     latency_ms: float = Form(0.0),
 ) -> dict:
     check_bpm(bpm)

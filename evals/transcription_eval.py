@@ -57,7 +57,7 @@ def rates(hits: int, truth: int, found: int) -> dict:
 def melody_eval(clips: int, seed_base: int) -> dict:
     report = {}
     for voice_name, voice in synth.VOICES.items():
-        for engine in ("pyin", "basic-pitch"):
+        for engine in ("hybrid", "basic-pitch", "pyin"):
             for key_mode in ("key given", "key detected"):
                 totals = np.zeros(3, dtype=int)
                 keys_right, seconds = 0, 0.0
