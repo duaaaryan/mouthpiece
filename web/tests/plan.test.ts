@@ -20,6 +20,21 @@ function fakeClient(reply: object): PlanClient & { calls: unknown[] } {
   };
 }
 
+function sequenceClient(replies: object[]): PlanClient & { calls: unknown[] } {
+  const calls: unknown[] = [];
+  return {
+    calls,
+    beta: {
+      messages: {
+        parse: vi.fn(async (params: unknown) => {
+          calls.push(params);
+          return replies[calls.length - 1];
+        }) as never,
+      },
+    },
+  };
+}
+
 const answer = (ops: object[], explanation = "ok") => ({ stop_reason: "end_turn", parsed_output: { ops, explanation } });
 
 describe("Claude planner", () => {
@@ -49,10 +64,21 @@ describe("Claude planner", () => {
     expect(result.loop.layers.map((layer) => layer.kind)).toEqual(["melody", "improv"]);
   });
 
-  it("rejects a schema-valid reply with unsafe values, keeping the loop", async () => {
+  it("gives Claude one chance to fix a rejected plan, and tells it why", async () => {
+    const replies = [answer([{ op: "set_tempo", bpm: 9000 }]), answer([{ op: "set_tempo", bpm: 120 }], "Faster.")];
+    const client = sequenceClient(replies);
+    const result = await editLoop(melodyLoop(), "faster", client);
+    expect(result.loop.bpm).toBe(120);
+    expect(client.calls).toHaveLength(2);
+    expect(JSON.stringify(client.calls[1])).toContain("Tempo must be");
+  });
+
+  it("gives up after the second rejection, keeping the loop", async () => {
     const start = melodyLoop();
-    const client = fakeClient(answer([{ op: "set_tempo", bpm: 9000 }]));
+    const bad = answer([{ op: "set_tempo", bpm: 9000 }]);
+    const client = sequenceClient([bad, bad]);
     await expect(editLoop(start, "faster", client)).rejects.toThrow(EditRejected);
+    expect(client.calls).toHaveLength(2);
     expect(start.bpm).toBe(100);
   });
 

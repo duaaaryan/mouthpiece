@@ -3,7 +3,8 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { INSTRUMENTS, pitchName, type Layer, type Loop } from "./loop";
 import { EditPlanSchema, type EditPlan } from "./ops";
 
-export const MODEL = "claude-opus-5-5";
+export const MODEL = "claude-sonnet-5-5";
+const EFFORT = process.env.MOUTHPIECE_EDIT_EFFORT ?? "medium";
 
 const SYSTEM = `You are the musical collaborator inside Mouthpiece. Producers hum an idea, and you
 help them grow it into a loop. Treat their requests as a session musician would: listen to what is
@@ -34,7 +35,7 @@ Other operations:
 - Instruments: melody ${INSTRUMENTS.melody.join(", ")}; improv ${INSTRUMENTS.improv.join(", ")};
   chords ${INSTRUMENTS.chords.join(", ")}; bass ${INSTRUMENTS.bass.join(", ")}.
 
-Use as few operations as the request needs. If it has nothing to do with this loop, return an empty
+Operations run in order, each on the result of the last. Use as few as the request needs. If it has nothing to do with this loop, return an empty
 ops list and say what you can do. explanation is one short sentence, shown to the producer, about
 the musical choice you made.`;
 
@@ -67,15 +68,17 @@ export async function planWithClaude(
   loop: Loop,
   instruction: string,
   client: PlanClient = new Anthropic() as unknown as PlanClient,
+  rejection?: string,
 ): Promise<EditPlan> {
+  const retry = rejection ? `\n\nYour last plan was rejected: ${rejection} Send a corrected plan.` : "";
   const params = {
     model: MODEL,
     max_tokens: 8000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    output_config: { effort: "medium", format: betaZodOutputFormat(EditPlanSchema) },
+    output_config: { effort: EFFORT, format: betaZodOutputFormat(EditPlanSchema) },
     system: SYSTEM,
-    messages: [{ role: "user", content: `${describeLoop(loop)}\n\nRequest: ${instruction}` }],
+    messages: [{ role: "user", content: `${describeLoop(loop)}\n\nRequest: ${instruction}${retry}` }],
   };
   const reply = await client.beta.messages.parse(params as never);
   if (reply.stop_reason === "refusal") throw new PlanFailed("Claude declined this request.");
