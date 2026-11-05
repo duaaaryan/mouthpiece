@@ -9,7 +9,10 @@
         7
       ],
       "release": 0.9,
-      "reverb": 0.14
+      "reverb": 0.14,
+      "family": "Keys",
+      "swell": 0.0,
+      "sustained": false
     },
     "rhodes": {
       "label": "Electric piano",
@@ -20,7 +23,10 @@
         6
       ],
       "release": 0.8,
-      "reverb": 0.14
+      "reverb": 0.14,
+      "family": "Keys",
+      "swell": 0.0,
+      "sustained": false
     },
     "clavinet": {
       "label": "Clavinet",
@@ -31,7 +37,10 @@
         6
       ],
       "release": 0.2,
-      "reverb": 0.06
+      "reverb": 0.06,
+      "family": "Keys",
+      "swell": 0.0,
+      "sustained": false
     },
     "vibes": {
       "label": "Vibraphone",
@@ -42,7 +51,10 @@
         6
       ],
       "release": 1.2,
-      "reverb": 0.2
+      "reverb": 0.2,
+      "family": "Mallets",
+      "swell": 0.0,
+      "sustained": false
     },
     "marimba": {
       "label": "Marimba",
@@ -53,7 +65,10 @@
         6
       ],
       "release": 0.5,
-      "reverb": 0.14
+      "reverb": 0.14,
+      "family": "Mallets",
+      "swell": 0.0,
+      "sustained": false
     },
     "bell": {
       "label": "Music box",
@@ -64,7 +79,10 @@
         7
       ],
       "release": 1.2,
-      "reverb": 0.22
+      "reverb": 0.22,
+      "family": "Mallets",
+      "swell": 0.0,
+      "sustained": false
     },
     "kalimba": {
       "label": "Kalimba",
@@ -75,7 +93,10 @@
         6
       ],
       "release": 0.6,
-      "reverb": 0.16
+      "reverb": 0.16,
+      "family": "Mallets",
+      "swell": 0.0,
+      "sustained": false
     },
     "pluck": {
       "label": "Pizzicato strings",
@@ -86,7 +107,10 @@
         6
       ],
       "release": 0.3,
-      "reverb": 0.18
+      "reverb": 0.18,
+      "family": "Strings",
+      "swell": 0.0,
+      "sustained": false
     },
     "nylon guitar": {
       "label": "Nylon guitar",
@@ -98,7 +122,10 @@
       ],
       "release": 0.5,
       "reverb": 0.12,
-      "strum": 0.014
+      "strum": 0.014,
+      "family": "Guitars",
+      "swell": 0.0,
+      "sustained": false
     },
     "steel guitar": {
       "label": "Steel guitar",
@@ -110,7 +137,10 @@
       ],
       "release": 0.5,
       "reverb": 0.12,
-      "strum": 0.014
+      "strum": 0.014,
+      "family": "Guitars",
+      "swell": 0.0,
+      "sustained": false
     },
     "clean guitar": {
       "label": "Clean electric guitar",
@@ -122,7 +152,10 @@
       ],
       "release": 0.4,
       "reverb": 0.14,
-      "strum": 0.012
+      "strum": 0.012,
+      "family": "Guitars",
+      "swell": 0.0,
+      "sustained": false
     },
     "trumpet": {
       "label": "Trumpet",
@@ -133,7 +166,10 @@
         6
       ],
       "release": 0.2,
-      "reverb": 0.2
+      "reverb": 0.2,
+      "family": "Horns",
+      "swell": 0.0,
+      "sustained": true
     },
     "sax": {
       "label": "Alto sax",
@@ -144,7 +180,10 @@
         5
       ],
       "release": 0.2,
-      "reverb": 0.18
+      "reverb": 0.18,
+      "family": "Horns",
+      "swell": 0.0,
+      "sustained": true
     },
     "flute": {
       "label": "Flute",
@@ -155,7 +194,10 @@
         6
       ],
       "release": 0.2,
-      "reverb": 0.2
+      "reverb": 0.2,
+      "family": "Woodwinds",
+      "swell": 0.0,
+      "sustained": true
     },
     "violin": {
       "label": "Violin",
@@ -166,7 +208,10 @@
         6
       ],
       "release": 0.3,
-      "reverb": 0.22
+      "reverb": 0.22,
+      "family": "Strings",
+      "swell": 0.358,
+      "sustained": true
     },
     "soft lead": {
       "label": "Soft synth lead",
@@ -177,7 +222,10 @@
         6
       ],
       "release": 0.3,
-      "reverb": 0.18
+      "reverb": 0.18,
+      "family": "Synths",
+      "swell": 0.0,
+      "sustained": true
     },
     "saw lead": {
       "label": "Saw synth lead",
@@ -188,7 +236,10 @@
         6
       ],
       "release": 0.15,
-      "reverb": 0.12
+      "reverb": 0.12,
+      "family": "Synths",
+      "swell": 0.111,
+      "sustained": true
     },
     "warm pad": {
       "label": "Warm pad",
@@ -199,7 +250,10 @@
         6
       ],
       "release": 1.2,
-      "reverb": 0.26
+      "reverb": 0.26,
+      "family": "Synths",
+      "swell": 0.37,
+      "sustained": true
     },
     "strings": {
       "label": "String section",
@@ -210,7 +264,10 @@
         6
       ],
       "release": 0.8,
-      "reverb": 0.26
+      "reverb": 0.26,
+      "family": "Strings",
+      "swell": 1.447,
+      "sustained": true
     },
     "choir": {
       "label": "Choir",
@@ -221,7 +278,10 @@
         5
       ],
       "release": 0.8,
-      "reverb": 0.28
+      "reverb": 0.28,
+      "family": "Voices",
+      "swell": 0.114,
+      "sustained": true
     },
     "brass": {
       "label": "Brass section",
@@ -232,7 +292,10 @@
         5
       ],
       "release": 0.2,
-      "reverb": 0.18
+      "reverb": 0.18,
+      "family": "Horns",
+      "swell": 0.153,
+      "sustained": true
     },
     "organ": {
       "label": "Drawbar organ",
@@ -243,7 +306,10 @@
         6
       ],
       "release": 0.1,
-      "reverb": 0.1
+      "reverb": 0.1,
+      "family": "Keys",
+      "swell": 0.0,
+      "sustained": true
     },
     "round": {
       "label": "Finger bass",
@@ -254,7 +320,10 @@
         4
       ],
       "release": 0.15,
-      "reverb": 0
+      "reverb": 0,
+      "family": "Bass",
+      "swell": 0.0,
+      "sustained": true
     },
     "upright": {
       "label": "Upright bass",
@@ -265,7 +334,10 @@
         4
       ],
       "release": 0.2,
-      "reverb": 0.04
+      "reverb": 0.04,
+      "family": "Bass",
+      "swell": 0.0,
+      "sustained": false
     },
     "slap": {
       "label": "Slap bass",
@@ -276,7 +348,10 @@
         4
       ],
       "release": 0.12,
-      "reverb": 0
+      "reverb": 0,
+      "family": "Bass",
+      "swell": 0.0,
+      "sustained": true
     },
     "sub": {
       "label": "Synth bass",
@@ -287,7 +362,10 @@
         4
       ],
       "release": 0.1,
-      "reverb": 0
+      "reverb": 0,
+      "family": "Bass",
+      "swell": 0.0,
+      "sustained": true
     },
     "saw": {
       "label": "Saw bass",
@@ -298,7 +376,447 @@
         4
       ],
       "release": 0.1,
-      "reverb": 0
+      "reverb": 0,
+      "family": "Bass",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "jazz guitar": {
+      "label": "Jazz guitar",
+      "source": "electric_guitar_jazz",
+      "program": 26,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.4,
+      "reverb": 0.14,
+      "strum": 0.012,
+      "family": "Guitars",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "banjo": {
+      "label": "Banjo",
+      "source": "banjo",
+      "program": 105,
+      "octaves": [
+        3,
+        5
+      ],
+      "release": 0.3,
+      "reverb": 0.1,
+      "strum": 0.01,
+      "family": "Guitars",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "harp": {
+      "label": "Harp",
+      "source": "orchestral_harp",
+      "program": 46,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 0.9,
+      "reverb": 0.26,
+      "strum": 0.02,
+      "family": "Strings",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "tenor sax": {
+      "label": "Tenor sax",
+      "source": "tenor_sax",
+      "program": 66,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.2,
+      "reverb": 0.18,
+      "family": "Horns",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "muted trumpet": {
+      "label": "Muted trumpet",
+      "source": "muted_trumpet",
+      "program": 59,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.2,
+      "reverb": 0.22,
+      "family": "Horns",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "french horn": {
+      "label": "French horn",
+      "source": "french_horn",
+      "program": 60,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.3,
+      "reverb": 0.26,
+      "family": "Horns",
+      "swell": 0.254,
+      "sustained": true
+    },
+    "clarinet": {
+      "label": "Clarinet",
+      "source": "clarinet",
+      "program": 71,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.2,
+      "reverb": 0.2,
+      "family": "Woodwinds",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "oboe": {
+      "label": "Oboe",
+      "source": "oboe",
+      "program": 68,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.2,
+      "reverb": 0.2,
+      "family": "Woodwinds",
+      "swell": 0.288,
+      "sustained": true
+    },
+    "cello": {
+      "label": "Cello",
+      "source": "cello",
+      "program": 42,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.4,
+      "reverb": 0.24,
+      "family": "Strings",
+      "swell": 0.301,
+      "sustained": true
+    },
+    "harmonica": {
+      "label": "Harmonica",
+      "source": "harmonica",
+      "program": 22,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.15,
+      "reverb": 0.14,
+      "family": "Woodwinds",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "accordion": {
+      "label": "Accordion",
+      "source": "accordion",
+      "program": 21,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.2,
+      "reverb": 0.14,
+      "family": "Keys",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "fretless": {
+      "label": "Fretless bass",
+      "source": "fretless_bass",
+      "program": 35,
+      "octaves": [
+        1,
+        4
+      ],
+      "release": 0.2,
+      "reverb": 0.02,
+      "family": "Bass",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "fm piano": {
+      "label": "FM electric piano",
+      "source": "electric_piano_2",
+      "program": 5,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 0.7,
+      "reverb": 0.14,
+      "family": "Keys",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "harpsichord": {
+      "label": "Harpsichord",
+      "source": "harpsichord",
+      "program": 6,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 0.3,
+      "reverb": 0.16,
+      "family": "Keys",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "church organ": {
+      "label": "Church organ",
+      "source": "church_organ",
+      "program": 19,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 0.4,
+      "reverb": 0.3,
+      "family": "Keys",
+      "swell": 0.188,
+      "sustained": true
+    },
+    "celesta": {
+      "label": "Celesta",
+      "source": "celesta",
+      "program": 8,
+      "octaves": [
+        3,
+        7
+      ],
+      "release": 0.8,
+      "reverb": 0.2,
+      "family": "Mallets",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "glockenspiel": {
+      "label": "Glockenspiel",
+      "source": "glockenspiel",
+      "program": 9,
+      "octaves": [
+        4,
+        7
+      ],
+      "release": 0.8,
+      "reverb": 0.2,
+      "family": "Mallets",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "xylophone": {
+      "label": "Xylophone",
+      "source": "xylophone",
+      "program": 13,
+      "octaves": [
+        4,
+        7
+      ],
+      "release": 0.2,
+      "reverb": 0.14,
+      "family": "Mallets",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "steel drums": {
+      "label": "Steel drums",
+      "source": "steel_drums",
+      "program": 114,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.4,
+      "reverb": 0.16,
+      "family": "Mallets",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "sitar": {
+      "label": "Sitar",
+      "source": "sitar",
+      "program": 104,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.4,
+      "reverb": 0.16,
+      "family": "Guitars",
+      "swell": 0.0,
+      "sustained": false
+    },
+    "overdriven guitar": {
+      "label": "Overdriven guitar",
+      "source": "overdriven_guitar",
+      "program": 29,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.2,
+      "reverb": 0.1,
+      "family": "Guitars",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "viola": {
+      "label": "Viola",
+      "source": "viola",
+      "program": 41,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.4,
+      "reverb": 0.24,
+      "family": "Strings",
+      "swell": 0.362,
+      "sustained": true
+    },
+    "tremolo strings": {
+      "label": "Tremolo strings",
+      "source": "tremolo_strings",
+      "program": 44,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 0.5,
+      "reverb": 0.26,
+      "family": "Strings",
+      "swell": 0.29,
+      "sustained": true
+    },
+    "synth strings": {
+      "label": "Synth strings",
+      "source": "synth_strings_1",
+      "program": 50,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 0.7,
+      "reverb": 0.24,
+      "family": "Synths",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "trombone": {
+      "label": "Trombone",
+      "source": "trombone",
+      "program": 57,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.3,
+      "reverb": 0.22,
+      "family": "Horns",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "baritone sax": {
+      "label": "Baritone sax",
+      "source": "baritone_sax",
+      "program": 67,
+      "octaves": [
+        2,
+        4
+      ],
+      "release": 0.2,
+      "reverb": 0.14,
+      "family": "Horns",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "synth brass": {
+      "label": "Synth brass",
+      "source": "synth_brass_1",
+      "program": 62,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.2,
+      "reverb": 0.14,
+      "family": "Synths",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "bassoon": {
+      "label": "Bassoon",
+      "source": "bassoon",
+      "program": 70,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.2,
+      "reverb": 0.2,
+      "family": "Woodwinds",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "voices": {
+      "label": "Voice oohs",
+      "source": "voice_oohs",
+      "program": 53,
+      "octaves": [
+        3,
+        5
+      ],
+      "release": 0.6,
+      "reverb": 0.28,
+      "family": "Voices",
+      "swell": 0.0,
+      "sustained": true
+    },
+    "double bass": {
+      "label": "Double bass",
+      "source": "contrabass",
+      "program": 43,
+      "octaves": [
+        1,
+        3
+      ],
+      "release": 0.3,
+      "reverb": 0.1,
+      "family": "Strings",
+      "swell": 0.203,
+      "sustained": true
+    },
+    "tuba": {
+      "label": "Tuba",
+      "source": "tuba",
+      "program": 58,
+      "octaves": [
+        1,
+        3
+      ],
+      "release": 0.2,
+      "reverb": 0.1,
+      "family": "Horns",
+      "swell": 0.0,
+      "sustained": true
     }
   },
   "layers": {
@@ -306,33 +824,83 @@
       "soft lead",
       "piano",
       "rhodes",
+      "fm piano",
+      "clavinet",
+      "harpsichord",
+      "accordion",
+      "violin",
+      "viola",
+      "cello",
+      "pluck",
+      "harp",
+      "trumpet",
+      "muted trumpet",
+      "trombone",
+      "french horn",
+      "sax",
+      "tenor sax",
+      "baritone sax",
+      "flute",
+      "clarinet",
+      "oboe",
+      "bassoon",
+      "harmonica",
+      "nylon guitar",
+      "steel guitar",
+      "clean guitar",
+      "jazz guitar",
+      "overdriven guitar",
+      "banjo",
+      "sitar",
       "vibes",
       "marimba",
+      "xylophone",
+      "glockenspiel",
+      "celesta",
       "bell",
       "kalimba",
-      "pluck",
-      "nylon guitar",
-      "clean guitar",
-      "trumpet",
-      "sax",
-      "flute",
-      "violin",
+      "steel drums",
       "saw lead"
     ],
     "improv": [
       "bell",
       "piano",
       "rhodes",
+      "fm piano",
+      "clavinet",
+      "harpsichord",
+      "accordion",
+      "violin",
+      "viola",
+      "cello",
+      "pluck",
+      "harp",
+      "trumpet",
+      "muted trumpet",
+      "trombone",
+      "french horn",
+      "sax",
+      "tenor sax",
+      "baritone sax",
+      "flute",
+      "clarinet",
+      "oboe",
+      "bassoon",
+      "harmonica",
+      "nylon guitar",
+      "steel guitar",
+      "clean guitar",
+      "jazz guitar",
+      "overdriven guitar",
+      "banjo",
+      "sitar",
       "vibes",
       "marimba",
+      "xylophone",
+      "glockenspiel",
+      "celesta",
       "kalimba",
-      "pluck",
-      "nylon guitar",
-      "clean guitar",
-      "trumpet",
-      "sax",
-      "flute",
-      "violin",
+      "steel drums",
       "soft lead",
       "saw lead"
     ],
@@ -340,25 +908,99 @@
       "warm pad",
       "piano",
       "rhodes",
+      "fm piano",
       "clavinet",
-      "strings",
-      "choir",
-      "brass",
+      "harpsichord",
       "organ",
+      "church organ",
+      "accordion",
+      "strings",
+      "tremolo strings",
+      "synth strings",
+      "harp",
+      "brass",
+      "synth brass",
+      "french horn",
+      "choir",
+      "voices",
       "nylon guitar",
       "steel guitar",
-      "clean guitar"
+      "clean guitar",
+      "jazz guitar"
     ],
     "bass": [
       "sub",
       "round",
       "upright",
+      "fretless",
       "slap",
-      "saw"
+      "saw",
+      "double bass",
+      "tuba"
     ],
     "drums": [
       "acoustic kit",
       "electronic kit"
+    ],
+    "part": [
+      "piano",
+      "soft lead",
+      "rhodes",
+      "fm piano",
+      "clavinet",
+      "harpsichord",
+      "accordion",
+      "violin",
+      "viola",
+      "cello",
+      "pluck",
+      "harp",
+      "trumpet",
+      "muted trumpet",
+      "trombone",
+      "french horn",
+      "sax",
+      "tenor sax",
+      "baritone sax",
+      "flute",
+      "clarinet",
+      "oboe",
+      "bassoon",
+      "harmonica",
+      "nylon guitar",
+      "steel guitar",
+      "clean guitar",
+      "jazz guitar",
+      "overdriven guitar",
+      "banjo",
+      "sitar",
+      "vibes",
+      "marimba",
+      "xylophone",
+      "glockenspiel",
+      "celesta",
+      "bell",
+      "kalimba",
+      "steel drums",
+      "saw lead",
+      "warm pad",
+      "organ",
+      "church organ",
+      "strings",
+      "tremolo strings",
+      "synth strings",
+      "brass",
+      "synth brass",
+      "choir",
+      "voices",
+      "sub",
+      "round",
+      "upright",
+      "fretless",
+      "slap",
+      "saw",
+      "double bass",
+      "tuba"
     ]
   },
   "kit": {
@@ -433,5 +1075,16 @@
         "Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_ff2.wav"
       ]
     }
-  }
+  },
+  "families": [
+    "Keys",
+    "Strings",
+    "Horns",
+    "Woodwinds",
+    "Guitars",
+    "Mallets",
+    "Voices",
+    "Synths",
+    "Bass"
+  ]
 }
