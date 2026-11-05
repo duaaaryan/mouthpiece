@@ -3,7 +3,9 @@
 Three engines share one output path:
   basic-pitch  Spotify's model, then a monophonic cleanup pass.
   pyin         Frame-level f0, voted per sixteenth note, split on energy dips.
-  hybrid       Basic Pitch's note boundaries with pYIN's fractional pitch.
+  hybrid       Basic Pitch's note boundaries with pYIN's fractional pitch, and pYIN's own
+               notes wherever Basic Pitch heard nothing. It was trained on instruments
+               and skips real voices, above all whistles and low hums.
 """
 
 from __future__ import annotations
@@ -24,11 +26,13 @@ from .music import GRID, Key, Note, detect_key, infer_bars, snap_float_pitch, sn
 SR = 22050
 HOP = 256
 FMIN = 65.0  # C2, a low male hum
-FMAX = 1050.0  # about C6
+FMAX = 2100.0  # about C7, because people whistle ideas as well as hum them
 MIN_RMS = 0.002  # below this the take is treated as silence
 OCTAVE_GHOSTS = {12, 19, 24}  # harmonics the polyphonic model reports as notes
 SAME_NOTE_SEMITONES = 0.75  # vibrato and drift inside this stay one note
 MIN_ONSETS_TO_FIT = 5
+SILENCE_RATIO = 0.12  # below this share of the take's loud level, nobody is singing
+LEAD_CENTRE = 67  # G4, where a lead line sits whatever range it was sung in
 ON_TIME_LOCKING = 0.35  # at or above this, the singer followed the click
 FIT_MARGIN = 0.4
 DIP_RATIO = 0.45  # level this far below its surroundings counts as a new attack
@@ -153,6 +157,23 @@ def _basic_pitch_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawN
     )
 
 
+def _drop_silence(
+    notes: list[RawNote], y: np.ndarray, bpm: float, latency_s: float
+) -> list[RawNote]:
+    """Peak normalising lifts room noise, so anything far below the singing goes."""
+    rms = librosa.feature.rms(y=y, frame_length=1024, hop_length=HOP)[0]
+    times = librosa.frames_to_time(np.arange(len(rms)), sr=SR, hop_length=HOP) - latency_s
+    floor = float(np.percentile(rms, 95)) * SILENCE_RATIO
+    seconds_per_beat = 60 / bpm
+    kept = []
+    for note in notes:
+        first = note.start * seconds_per_beat
+        span = rms[(times >= first) & (times < first + note.duration * seconds_per_beat)]
+        if len(span) and float(np.median(span)) >= floor:
+            kept.append(note)
+    return kept
+
+
 def _tuning_offset(midi: np.ndarray) -> float:
     """Whole-take offset in semitones. A circular mean, because offsets near +/-0.5 wrap."""
     fractions = midi[~np.isnan(midi)]
@@ -190,11 +211,32 @@ def _hybrid_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
         sung = sung[~np.isnan(sung)]
         near = sung[np.abs(sung - note.pitch) <= 1.5] if len(sung) else sung
         tuned.append(replace(note, pitch=float(np.median(near))) if len(near) else note)
-    return tuned
+    return _fill_gaps(tuned, _pyin_notes(y, bpm, latency_s, track))
 
 
-def _pyin_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
-    track = _pitch_track(y)
+def _fill_gaps(notes: list[RawNote], voice: list[RawNote]) -> list[RawNote]:
+    """Adds pYIN notes that sit in time no existing note covers, trimmed to fit."""
+    filled = list(notes)
+    for candidate in voice:
+        start, end = candidate.start, candidate.start + candidate.duration
+        overlapping = [n for n in filled if n.start < end and n.start + n.duration > start]
+        for other in overlapping:
+            other_end = other.start + other.duration
+            if other.start <= start:
+                start = max(start, other_end)
+            if other_end >= end:
+                end = min(end, other.start)
+        if end - start >= 2 * GRID and not any(
+            n.start < end and n.start + n.duration > start for n in overlapping
+        ):
+            filled.append(replace(candidate, start=start, duration=end - start))
+    return sorted(filled, key=lambda n: n.start)
+
+
+def _pyin_notes(
+    y: np.ndarray, bpm: float, latency_s: float, track: tuple | None = None
+) -> list[RawNote]:
+    track = track or _pitch_track(y)
     if track is None:
         return []
     midi, rms = track
@@ -326,6 +368,7 @@ def transcribe_melody(
         raw = _pyin_notes(y, bpm, latency_s)
     else:
         raw = _hybrid_notes(y, bpm, latency_s)
+    raw = _drop_silence(raw, y, bpm, latency_s)
     if not raw:
         warnings.append("Heard sound but no clear pitch. Try humming a little louder.")
 
@@ -344,6 +387,16 @@ def transcribe_melody(
     return Transcription(
         clipped, final_key, detected, final_bars, engine, warnings, round(grid_bpm, 1)
     )
+
+
+def to_melody_register(notes: list[Note]) -> tuple[list[Note], int]:
+    """A low hum on a lead synth is mud, and a whistle is piercing, so whole octaves move
+    the line to where a lead sits. The tune itself does not change. Returns the octaves moved."""
+    if not notes:
+        return notes, 0
+    centre = float(np.median([n.pitch for n in notes]))
+    octaves = int(round((LEAD_CENTRE - centre) / 12))
+    return [replace(n, pitch=n.pitch + 12 * octaves) for n in notes], octaves
 
 
 def to_bass_register(notes: list[Note]) -> list[Note]:

@@ -87,6 +87,24 @@ def render_hum(score: dict, voice: Voice, seed: int) -> np.ndarray:
     return (y / np.max(np.abs(y)) * 0.8).astype(np.float32)
 
 
+def render_whistle(score: dict, seed: int) -> np.ndarray:
+    """A pure high tone with breath, unlike a hum, which is mostly harmonics."""
+    rng = np.random.default_rng(seed)
+    seconds_per_beat = 60 / score["bpm"]
+    length = int((score["bars"] * 4 * seconds_per_beat + 0.5) * SR)
+    y = np.zeros(length)
+    for note in score["notes"]:
+        seconds = note["duration"] * seconds_per_beat - 0.05
+        n = int(seconds * SR)
+        t = np.arange(n) / SR
+        freq = 440.0 * 2 ** ((note["pitch"] - 69 + 0.15 * np.sin(2 * np.pi * 5 * t)) / 12)
+        tone = np.sin(2 * np.pi * np.cumsum(freq) / SR) * np.minimum(t / 0.02, 1) * np.minimum((seconds - t) / 0.03, 1)
+        first = int(note["start"] * seconds_per_beat * SR)
+        y[first : first + n] += tone
+    y = y + rng.normal(0, 0.01, length)
+    return (y / np.max(np.abs(y)) * 0.8).astype(np.float32)
+
+
 def make_drum_score(rng: np.random.Generator, bpm: float, bars: int = 2):
     hits = []
     for bar in range(bars):

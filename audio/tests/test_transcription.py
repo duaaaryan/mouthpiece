@@ -11,6 +11,7 @@ from mouthpiece_audio.melody import (
     _monophonic,
     fit_singer_tempo,
     to_bass_register,
+    to_melody_register,
     transcribe_melody,
 )
 from mouthpiece_audio.music import Key, Note
@@ -113,3 +114,44 @@ def test_singer_faster_than_the_click_is_fitted():
 
 def test_too_few_onsets_are_left_alone():
     assert fit_singer_tempo(np.array([0.1, 0.7]), 100.0) == (100.0, 0.0)
+
+
+def test_a_low_hum_moves_up_to_lead_register_keeping_its_shape():
+    notes = [Note(44, 0, 1, 0.8), Note(49, 1, 1, 0.8), Note(51, 2, 1, 0.8)]
+    moved, octaves = to_melody_register(notes)
+    assert octaves == 2
+    assert [n.pitch for n in moved] == [68, 73, 75]
+
+
+def test_a_whistle_moves_down_to_lead_register():
+    moved, octaves = to_melody_register([Note(90, 0, 1, 0.8), Note(88, 1, 1, 0.8)])
+    assert octaves == -2
+    assert moved[0].pitch == 66
+
+
+def test_a_line_already_in_register_stays_put():
+    notes = [Note(69, 0, 1, 0.8)]
+    assert to_melody_register(notes) == (notes, 0)
+
+
+def test_whistle_range_is_heard():
+    truth = {
+        "bpm": 100.0,
+        "bars": 1,
+        "key": {"tonic": "A", "mode": "major"},
+        "notes": [
+            {"pitch": p, "start": float(i), "duration": 1.0} for i, p in enumerate([85, 88, 90, 93])
+        ],
+    }
+    y = synth.render_whistle(truth, seed=1)
+    result = transcribe_melody(y, 100.0, Key("A", "major"), 1)
+    assert [n.pitch for n in result.notes] == [85, 88, 90, 93]
+
+
+def test_silence_before_the_voice_makes_no_notes():
+    truth = score(17)
+    y = synth.render_hum(truth, synth.TYPICAL, 17)
+    rng = np.random.default_rng(1)
+    lead = rng.normal(0, 0.004, 22050 * 2).astype(np.float32)
+    result = transcribe_melody(np.concatenate([lead, y]), 100.0, None, 4)
+    assert min(n.start for n in result.notes) >= 3.0
