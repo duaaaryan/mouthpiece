@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ClaudeReply, type Reply } from "./ClaudeReply";
+import { Mixer } from "./Mixer";
 import { Sequencer } from "./Sequencer";
 import { Track } from "./Track";
 import {
@@ -21,8 +22,11 @@ import {
   type Note,
 } from "@/lib/loop";
 import { loopToMidi, midiFileName } from "@/lib/midi";
+import { trackMix, withMaster, withTrackMix, type Master, type Mix, type MixPlan } from "@/lib/mix";
+import { findClashes, type Readings } from "@/lib/mix-report";
 import { applyPlan, previewPlan } from "@/lib/ops";
 import { Player } from "@/lib/player";
+import { MAX_ROUNDS, type MixRound } from "@/lib/mix-rounds";
 import { recordTake } from "@/lib/recorder";
 import { transcribe } from "@/lib/transcribe";
 
@@ -42,6 +46,8 @@ const SUGGESTIONS = ["choose the instruments for me", "make it sadder", "write a
 const askForPart = (name: string, instrument: string) =>
   `Write a part for the ${name} track on ${instrument} that fits the rest of the loop. Keep it on that track.`;
 const VARIATION = "Give me a new variation of this loop. Choose a different instrument for every track, and rewrite the backing parts to suit them.";
+const AUTO_MIX = "Give this a clean, balanced, professional mix.";
+const MIX_SUGGESTIONS = ["bring the melody forward", "more punch in the drums", "make it wider", "warmer and softer"];
 const SAMPLE_BPM = 100;
 const SAMPLE_BARS = 2;
 
@@ -78,6 +84,8 @@ export function Studio() {
   const [preview, setPreview] = useState<Loop | null>(null);
   const [writing, setWriting] = useState<string | null>(null);
   const [reply, setReply] = useState<Reply | null>(null);
+  const [view, setView] = useState<"arrange" | "mix">("arrange");
+  const [mixStatus, setMixStatus] = useState<string | null>(null);
   const replyId = useRef(0);
   const [prompt, setPrompt] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -294,6 +302,65 @@ export function Studio() {
     }
   };
 
+  /** Measure, adjust, measure again: the mix engineer hears what each round of moves did. */
+  const runMix = async (goal: string, focus?: string) => {
+    if (editing || !player.current) return;
+    setEditing("the mix");
+    setReply(null);
+    setResult(null);
+    setPlaying(false);
+    const engineer = "Mix engineer";
+    const rounds: MixRound[] = [];
+    let current = loop;
+    try {
+      let first: Readings | null = null;
+      let summary = "";
+      for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+        setMixStatus(`Measuring every track, pass ${round}`);
+        const readings = await player.current.measure(current);
+        first ??= readings;
+        setMixStatus(`Mix engineer is working, pass ${round}`);
+        const response = await fetch("/api/mix", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ loop: current, goal, readings, rounds, focus }),
+        });
+        const body = await response.json();
+        if (!response.ok) {
+          setReply({ id: ++replyId.current, text: body.error, ops: [], searches: [], searchFailures: [], failed: true, who: engineer });
+          return;
+        }
+        const plan = body.plan as MixPlan;
+        rounds.push({ moves: plan.moves, summary: plan.summary, before: readings });
+        current = body.loop as Loop;
+        summary = plan.summary;
+        setPreview(current);
+        if (plan.done || plan.moves.length === 0) break;
+      }
+      setMixStatus("Checking the result");
+      const after = await player.current.measure(current);
+      const moves = rounds.reduce((total, round) => total + round.moves.length, 0);
+      if (moves) change(current);
+      const clashes = (reading: Readings) => findClashes(reading.stems).length;
+      setReply({
+        id: ++replyId.current,
+        text: summary,
+        ops: [`${moves} move${moves === 1 ? "" : "s"}`, `${rounds.length} pass${rounds.length === 1 ? "" : "es"}`],
+        searches: [],
+        searchFailures: [],
+        failed: false,
+        who: engineer,
+        note: first ? `Peak ${first.mix.peakDb} to ${after.mix.peakDb} dB. Clashes ${clashes(first)} to ${clashes(after)}.` : undefined,
+      });
+    } catch {
+      setReply({ id: ++replyId.current, text: "The mix could not be measured. Your mix is unchanged.", ops: [], searches: [], searchFailures: [], failed: true, who: engineer });
+    } finally {
+      setPreview(null);
+      setMixStatus(null);
+      setEditing(null);
+    }
+  };
+
   const setNotes = (track: string, notes: Note[]) => change(withLayer(loop, track, notes));
 
   const addTrack = () => {
@@ -301,6 +368,14 @@ export function Studio() {
     while (findLayer(loop, `track-${number}`)) number += 1;
     change(withLayer(loop, `track-${number}`, [], undefined, `Track ${number}`));
   };
+
+  /** One undo step per slider drag: history is saved as it starts, and the drag updates in place. */
+  const beginMixEdit = () => setHistory((past) => [...past.slice(-49), loop]);
+  const setTrackMix = (id: string, change: Partial<Mix>) => setLoop(withTrackMix(loop, id, change));
+  const setMaster = (change: Partial<Master>) => setLoop(withMaster(loop, change));
+  const toggle = (id: string, setting: "muted" | "solo") =>
+    change({ ...loop, layers: loop.layers.map((l) => (l.id === id ? { ...l, [setting]: !l[setting] } : l)) });
+  const levels = useCallback(() => player.current?.levels() ?? {}, []);
 
   const rename = (track: string, name: string) =>
     setLoop({ ...loop, layers: loop.layers.map((l) => (l.id === track ? { ...l, name } : l)) });
@@ -344,17 +419,17 @@ export function Studio() {
     setResult({ text: `Saved ${stored.name}.` });
   };
 
-  const view = preview ?? loop;
+  const shown = preview ?? loop;
   const hasNotes = loop.layers.some((layer) => layer.notes.length > 0);
   const offKey = useMemo(
     () => musicalViolations(loop).filter((v) => v.rule === "out-of-key").length,
     [loop],
   );
   const steps = loop.bars * STEPS_PER_BAR;
-  const parts = view.layers.filter((layer) => layer.kind === "part").map((layer) => layer.id);
+  const parts = shown.layers.filter((layer) => layer.kind === "part").map((layer) => layer.id);
   const trackOrder = ["melody", "improv", ...parts, "chords", "bass", "drums"];
   const keyName = `${loop.key.tonic} ${loop.key.mode}`;
-  const working = writing === "search" ? "Claude is searching the web" : writing ? `Claude is writing ${writing}` : editing ? `Claude is working on ${editing}` : loadingSounds ? "Loading instruments" : null;
+  const working = mixStatus ? mixStatus : writing === "search" ? "Claude is searching the web" : writing ? `Claude is writing ${writing}` : editing ? `Claude is working on ${editing}` : loadingSounds ? "Loading instruments" : null;
 
   const overlay = (track: string) => {
     if (busy?.track !== track) return null;
@@ -435,6 +510,10 @@ export function Studio() {
             </select>
           </label>
           <button className="toggle" aria-pressed={click} onClick={() => setClick(!click)}>Click</button>
+          <div className="segments view-switch" role="group" aria-label="View">
+            <button aria-pressed={view === "arrange"} onClick={() => setView("arrange")}>Arrange</button>
+            <button aria-pressed={view === "mix"} onClick={() => setView("mix")}>Mixer</button>
+          </div>
         </div>
         <div className="file">
           <button className="plain" onClick={undo} disabled={history.length === 0}>Undo</button>
@@ -452,6 +531,19 @@ export function Studio() {
         </div>
       </header>
 
+      {view === "mix" ? (
+        <Mixer
+          loop={view === "mix" ? (preview ?? loop) : loop}
+          disabled={editing !== null}
+          levels={levels}
+          titleOf={(layer) => layer.name ?? `${layer.kind[0].toUpperCase()}${layer.kind.slice(1)}`}
+          onBegin={beginMixEdit}
+          onMix={setTrackMix}
+          onMaster={setMaster}
+          onToggle={toggle}
+          onImprove={(id, title) => runMix(`Improve the ${title} track.`, id)}
+        />
+      ) : (
       <section className="timeline" aria-label="Loop">
         <div className="tracks" data-streaming={editing !== null} style={{ "--steps": steps, "--bars": loop.bars, "--middle": trackOrder.length - 2 } as CSSProperties}>
           <div className="ruler-corner" />
@@ -462,7 +554,7 @@ export function Studio() {
           </div>
           {trackOrder.map((id) => {
             const kind = trackKind(id);
-            const layer = findLayer(view, id);
+            const layer = findLayer(shown, id);
             return (
               <Track
                 key={id}
@@ -470,7 +562,7 @@ export function Studio() {
                 kind={kind}
                 layer={layer}
                 bars={loop.bars}
-                musicalKey={view.key}
+                musicalKey={shown.key}
                 disabled={busy !== null}
                 empty={emptyLane(id)}
                 overlay={overlay(id)}
@@ -480,6 +572,9 @@ export function Studio() {
                 onMute={() => change({ ...loop, layers: loop.layers.map((l) => (l.id === id ? { ...l, muted: !l.muted } : l)) })}
                 onClear={() => change({ ...loop, layers: loop.layers.filter((l) => l.id !== id) })}
                 onRename={kind === "part" ? (name) => rename(id, name) : undefined}
+                volume={layer ? trackMix(shown, layer).gainDb : 0}
+                onVolumeBegin={beginMixEdit}
+                onVolume={(gainDb) => setTrackMix(id, { gainDb })}
               />
             );
           })}
@@ -493,19 +588,32 @@ export function Studio() {
           </div>
         </div>
       </section>
+      )}
 
       <footer className="dock">
         {reply && <ClaudeReply key={reply.id} reply={reply} canUndo={history.length > 0} onUndo={undo} onClose={() => setReply(null)} />}
-        <form onSubmit={(event) => { event.preventDefault(); void edit(prompt); }}>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          if (view === "mix") {
+            void runMix(prompt);
+            setPrompt("");
+          } else {
+            void edit(prompt);
+          }
+        }}>
           <input
             id="edit-prompt"
-            aria-label="Describe an edit"
-            placeholder="Describe an edit"
+            aria-label={view === "mix" ? "Ask the mix engineer" : "Describe an edit"}
+            placeholder={view === "mix" ? "Ask the mix engineer" : "Describe an edit"}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
           <button className="plain" disabled={editing !== null || !prompt.trim()}>Apply</button>
-          <button className="plain" type="button" disabled={editing !== null || !hasNotes} onClick={() => edit(VARIATION)}>New variation</button>
+          {view === "mix" ? (
+            <button className="plain" type="button" disabled={editing !== null || !hasNotes} onClick={() => runMix(AUTO_MIX)}>Auto mix</button>
+          ) : (
+            <button className="plain" type="button" disabled={editing !== null || !hasNotes} onClick={() => edit(VARIATION)}>New variation</button>
+          )}
         </form>
         <div className="dock-line">
           {working && (
@@ -524,8 +632,8 @@ export function Studio() {
           {offKey > 0 && <span className="warning" data-testid="key-warning">{offKey} outside {keyName}</span>}
           {!result && !working && !reply && (
             <div className="suggestions">
-              {SUGGESTIONS.map((text) => (
-                <button key={text} className="link" disabled={editing !== null} onClick={() => edit(text)}>{text}</button>
+              {(view === "mix" ? MIX_SUGGESTIONS : SUGGESTIONS).map((text) => (
+                <button key={text} className="link" disabled={editing !== null} onClick={() => (view === "mix" ? runMix(text) : edit(text))}>{text}</button>
               ))}
             </div>
           )}

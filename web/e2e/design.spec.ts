@@ -70,6 +70,18 @@ test("the whole app fits a laptop screen with no page scroll", async ({ page }) 
   expect(timeline.inner).toBeLessThanOrEqual(timeline.outer);
 });
 
+test("the Mixer passes WCAG 2.2 AA in both themes", async ({ page }) => {
+  await page.goto("/");
+  await fill(page);
+  await closeReply(page);
+  await page.getByRole("button", { name: "Mixer" }).click();
+  await expect(page.getByTestId("mixer")).toBeVisible();
+  await audit(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/mixer.png` });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await audit(page);
+});
+
 test("every track shares one time axis", async ({ page }) => {
   await page.goto("/");
   await fill(page);

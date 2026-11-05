@@ -101,23 +101,101 @@ test("sample takes become a loop that edits, plays and exports", async ({ page }
   expect(errors).toEqual([]);
 });
 
-test("real sound reaches the speakers from the sampled instruments and both kits", async ({ page }) => {
-  await page.addInitScript(() => {
-    const tapped = new WeakSet<BaseAudioContext>();
-    const connect = AudioNode.prototype.connect as (...args: unknown[]) => unknown;
-    AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
-      const context = this.context;
-      if (args[0] === context.destination && !tapped.has(context)) {
-        tapped.add(context);
+const TAP = () => {
+  const connect = AudioNode.prototype.connect as (...args: unknown[]) => unknown;
+  AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
+    // Only live contexts reach the speakers. Tone renders the reverb in an offline one, which must be skipped.
+    if (args[0] === this.context.destination && this.context instanceof AudioContext) {
+      const tap = window as never as { __analyser?: AnalyserNode };
+      if (tap.__analyser?.context !== this.context) {
+        tap.__analyser = Object.assign(this.context.createAnalyser(), { fftSize: 2048 });
       }
-      if (args[0] === context.destination) {
-        const tap = window as never as { __analyser?: AnalyserNode };
-        tap.__analyser ??= Object.assign(context.createAnalyser(), { fftSize: 2048 });
-        connect.call(this, tap.__analyser);
-      }
-      return connect.apply(this, args);
-    } as never;
+      connect.call(this, tap.__analyser);
+    }
+    return connect.apply(this, args);
+  } as never;
+};
+
+const peakOver = (page: Page, milliseconds: number) =>
+  page.evaluate(async (duration) => {
+    const { __analyser: analyser } = window as never as { __analyser: AnalyserNode };
+    const data = new Float32Array(analyser.fftSize);
+    let loudest = 0;
+    const end = performance.now() + duration;
+    while (performance.now() < end) {
+      analyser.getFloatTimeDomainData(data);
+      loudest = Math.max(loudest, ...data.map(Math.abs));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    return loudest;
+  }, milliseconds);
+
+test("a full loop stays under clipping at the speakers", async ({ page }) => {
+  await page.addInitScript(TAP);
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
+  await sampleButton(page, "drums").click();
+  await expect(page.getByTestId("track-drums").getByTestId("hit").first()).toBeVisible();
+  await sampleButton(page, "bass").click();
+  await expect(page.getByTestId("track-bass").getByTestId("note").first()).toBeVisible();
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 20000 });
+  const peak = await peakOver(page, 3500);
+  console.log(`output peak ${peak.toFixed(3)}`);
+  expect(peak).toBeGreaterThan(0.1);
+  expect(peak).toBeLessThan(0.95);
+});
+
+test("a dense full-volume arrangement never reaches clipping", async ({ page }) => {
+  await page.addInitScript(TAP);
+  const dense = (pitch: number) =>
+    Array.from({ length: 32 }, (_, step) => ({ pitch: pitch + (step % 3) * 2, start: step * 0.25, duration: 0.5, velocity: 1 }));
+  const drums = Array.from({ length: 32 }, (_, step) => ({ pitch: [36, 38, 42, 49][step % 4], start: step * 0.25, duration: 0.25, velocity: 1 }));
+  await fakeClaude(page, {
+    "wall of sound": {
+      ops: [
+        { op: "write_notes", layer: "drums", notes: drums },
+        { op: "write_notes", layer: "bass", notes: dense(40) },
+        ...["strings", "horns", "piano", "guitar", "organ", "voices"].map((layer, index) => ({ op: "write_notes" as const, layer, notes: dense(57 + index * 3) })),
+      ],
+      explanation: "Everything at once.",
+    },
   });
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
+  await page.getByLabel("Describe an edit").fill("wall of sound");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByTestId("reply")).toContainText("Everything at once");
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 30000 });
+  const peak = await peakOver(page, 5000);
+  console.log(`dense output peak ${peak.toFixed(3)}`);
+  expect(peak).toBeGreaterThan(0.3);
+  expect(peak).toBeLessThan(0.98);
+});
+
+test("sends are real: with reverb and delay down, the sound stops when it stops", async ({ page }) => {
+  await page.addInitScript(TAP);
+  await page.goto("/");
+  await sampleButton(page, "drums").click();
+  await expect(page.getByTestId("track-drums").getByTestId("hit").first()).toBeVisible();
+  await page.getByRole("button", { name: "Mixer" }).click();
+  await page.getByLabel("Drums Reverb").fill("0");
+  await page.getByLabel("Drums Delay").fill("0");
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: "Stop" }).click();
+  await page.waitForTimeout(1200); // past the longest drum sample
+  const tail = await peakOver(page, 300);
+  console.log(`tail after stop ${tail.toFixed(4)}`);
+  expect(tail).toBeLessThan(0.01);
+});
+
+test("real sound reaches the speakers from the sampled instruments and both kits", async ({ page }) => {
+  await page.addInitScript(TAP);
   const failed: string[] = [];
   const samples = new Set<string>();
   page.on("response", (response) => {
@@ -132,18 +210,7 @@ test("real sound reaches the speakers from the sampled instruments and both kits
   await expect(page.getByTestId("track-drums").getByTestId("hit").first()).toBeVisible();
   await page.getByLabel("Melody instrument").selectOption({ label: "Grand piano" });
 
-  const peak = () =>
-    page.evaluate(async () => {
-      const { __analyser: analyser } = window as never as { __analyser: AnalyserNode };
-      const data = new Float32Array(analyser.fftSize);
-      let loudest = 0;
-      for (let i = 0; i < 40; i += 1) {
-        analyser.getFloatTimeDomainData(data);
-        loudest = Math.max(loudest, ...data.map(Math.abs));
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      return loudest;
-    });
+  const peak = () => peakOver(page, 2000);
 
   await page.getByRole("button", { name: "Play" }).click();
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 20000 });
@@ -267,6 +334,67 @@ test("extending the loop repeats it, up to 16 bars, and undo shortens it again",
   expect(width).toBeLessThanOrEqual(1280);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(notes).toHaveCount(before);
+});
+
+test("the volume sliders change the sound, and solo isolates a track", async ({ page }) => {
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
+  await page.getByLabel("Melody volume").fill("-12");
+  await page.getByRole("button", { name: "Mixer" }).click();
+  await expect(page.getByLabel("Melody volume")).toHaveValue("-12");
+  await page.getByLabel("Melody Reverb").fill("0.4");
+  await page.getByRole("button", { name: "Solo Melody" }).click();
+  await expect(page.getByRole("button", { name: "Solo Melody" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: "Solo Melody" })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("the mix engineer measures real audio, adjusts over rounds, and leaves notes alone", async ({ page }) => {
+  const bodies: { readings: { stems: Record<string, { rmsDb: number; bandsDb: number[] }> }; rounds: unknown[]; focus?: string; goal: string }[] = [];
+  await page.route("**/api/mix", async (route) => {
+    const body = route.request().postDataJSON();
+    bodies.push(body);
+    const done = bodies.length === 2;
+    const move = { track: "melody", gainDb: done ? -4 : -3, pan: null, lowCutHz: 120, lowDb: null, midDb: null, midHz: null, highDb: null, comp: null, reverb: null, delay: null, why: "test" };
+    const plan = { moves: [move], masterGainDb: null, masterGlue: null, done, summary: "Cleaned the low end." };
+    const layers = body.loop.layers.map((l: { id: string }) => (l.id === "melody" ? { ...l, mix: { gainDb: move.gainDb, pan: 0, lowCutHz: 120, lowDb: 0, midDb: 0, midHz: 1000, highDb: 0, comp: 0, reverb: 0.1, delay: 0 } } : l));
+    return route.fulfill({ json: { plan, loop: { ...body.loop, layers } } });
+  });
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  const notes = page.getByTestId("track-melody").getByTestId("note");
+  await expect(notes.first()).toBeVisible();
+  const before = await notes.count();
+  await page.getByRole("button", { name: "Mixer" }).click();
+  await page.getByRole("button", { name: "Auto mix" }).click();
+  const reply = page.getByTestId("reply");
+  await expect(reply).toContainText("Cleaned the low end.", { timeout: 30000 });
+  await expect(reply).toContainText("Mix engineer");
+  await expect(reply).toContainText("2 passes");
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0].readings.stems.melody.rmsDb).toBeGreaterThan(-60);
+  expect(bodies[0].readings.stems.melody.bandsDb).toHaveLength(10);
+  expect(bodies[1].rounds).toHaveLength(1);
+  await expect(page.getByLabel("Melody volume")).toHaveValue("-4");
+  await page.getByRole("button", { name: "Arrange" }).click();
+  await expect(notes).toHaveCount(before);
+});
+
+test("Improve sends the mix engineer to one track", async ({ page }) => {
+  const focus: string[] = [];
+  await page.route("**/api/mix", async (route) => {
+    const body = route.request().postDataJSON();
+    focus.push(body.focus);
+    return route.fulfill({ json: { plan: { moves: [], masterGainDb: null, masterGlue: null, done: true, summary: "Already sits well." }, loop: body.loop } });
+  });
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
+  await page.getByRole("button", { name: "Mixer" }).click();
+  await page.getByTestId("strip-melody").getByRole("button", { name: "Improve" }).click();
+  await expect(page.getByTestId("reply")).toContainText("Already sits well.", { timeout: 30000 });
+  expect(focus).toEqual(["melody"]);
 });
 
 test("New variation asks Claude for a fresh arrangement, and undo brings the old one back", async ({ page }) => {

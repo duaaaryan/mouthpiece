@@ -23,7 +23,9 @@ dashboard. Every rule here is checkable, and the ones marked **[auto]** fail `ma
 3. The loop is the hero. At 1280x800 the whole app fits with no page scroll. **[auto]**
 4. Do things where they happen. You record on a track, not in a separate panel. Status appears in
    the lane it refers to.
-5. The page itself never scrolls sideways at any width. A long loop scrolls inside the timeline,
+5. The Mixer is one console. Strips are divided by hairlines, never boxed, and each one reads from
+   name to EQ to dynamics to space to fader, the way a desk does.
+6. The page itself never scrolls sideways at any width. A long loop scrolls inside the timeline,
    with track headers pinned. **[auto at 375px]**
 
 ## Colour has jobs

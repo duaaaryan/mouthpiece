@@ -12,6 +12,8 @@ export interface Reply {
   searches: string[];
   searchFailures: string[];
   failed: boolean;
+  who?: string;
+  note?: string;
 }
 
 interface Props {
@@ -45,10 +47,11 @@ export function ClaudeReply({ reply, canUndo, onUndo, onClose }: Props) {
       style={{ "--on-screen": `${SECONDS_ON_SCREEN}s` } as CSSProperties}
     >
       <header>
-        <span className="reply-who">{reply.failed ? "Claude could not do that" : "Claude"}</span>
+        <span className="reply-who">{reply.failed ? `${reply.who ?? "Claude"} could not do that` : (reply.who ?? "Claude")}</span>
         <button className="reply-close" aria-label="Close Claude's reply" onClick={onClose}>×</button>
       </header>
       <p>{reply.text}</p>
+      {reply.note && <p className="reply-searched">{reply.note}</p>}
       {reply.searches.length > 0 && (
         <p className="reply-searched">Searched the web for {reply.searches.join(", ")}</p>
       )}

@@ -2,6 +2,7 @@
 
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { nameChord } from "@/lib/chords";
+import { RANGES } from "@/lib/mix";
 import catalogue from "@/lib/instruments.json";
 import {
   BEATS_PER_BAR,
@@ -176,10 +177,13 @@ interface TrackProps {
   onMute: () => void;
   onClear: () => void;
   onRename?: (name: string) => void;
+  volume: number;
+  onVolumeBegin: () => void;
+  onVolume: (db: number) => void;
 }
 
 export function Track(props: TrackProps) {
-  const { id, kind, layer, bars, musicalKey, empty, overlay, disabled, onRecord, onNotes, onInstrument, onMute, onClear, onRename } = props;
+  const { id, kind, layer, bars, musicalKey, empty, overlay, disabled, onRecord, onNotes, onInstrument, onMute, onClear, onRename, volume, onVolumeBegin, onVolume } = props;
   const notes = layer?.notes ?? [];
   const rows = pitchRows(notes);
   const hasNotes = notes.length > 0;
@@ -189,14 +193,15 @@ export function Track(props: TrackProps) {
     <>
       <div className={`head head-${kind}`}>
         <div className="head-main">
-          <div className="head-title">
-            {onRename ? (
-              <input id={`name-${id}`} className="track-name" aria-label="Track name" value={title} onChange={(event) => onRename(event.target.value)} />
-            ) : (
-              <h2>{title}</h2>
-            )}
-          </div>
-          <div className="head-controls">
+          <div className="head-row">
+            <span className="swatch" aria-hidden="true" />
+            <div className="head-title">
+              {onRename ? (
+                <input id={`name-${id}`} className="track-name" aria-label="Track name" value={title} onChange={(event) => onRename(event.target.value)} />
+              ) : (
+                <h2>{title}</h2>
+              )}
+            </div>
             {onRecord && (
               <button
                 className="rec"
@@ -222,24 +227,40 @@ export function Track(props: TrackProps) {
               </button>
             )}
           </div>
-          {layer && INSTRUMENTS[kind].length > 1 && (
-            <select
-              id={`instrument-${id}`}
-              aria-label={`${title} instrument`}
-              value={layer.instrument}
-              onChange={(event) => onInstrument(event.target.value)}
-            >
-              {kind === "drums"
-                ? INSTRUMENTS[kind].map((name) => <option key={name} value={name}>{instrumentLabel(name)}</option>)
-                : catalogue.families.map((family) => {
-                    const members = INSTRUMENTS[kind].filter((name) => LABELS[name].family === family);
-                    return members.length ? (
-                      <optgroup key={family} label={family}>
-                        {members.map((name) => <option key={name} value={name}>{instrumentLabel(name)}</option>)}
-                      </optgroup>
-                    ) : null;
-                  })}
-            </select>
+          {layer && (
+            <div className="head-row">
+              <select
+                id={`instrument-${id}`}
+                aria-label={`${title} instrument`}
+                title={instrumentLabel(layer.instrument)}
+                value={layer.instrument}
+                onChange={(event) => onInstrument(event.target.value)}
+              >
+                {kind === "drums"
+                  ? INSTRUMENTS[kind].map((name) => <option key={name} value={name}>{instrumentLabel(name)}</option>)
+                  : catalogue.families.map((family) => {
+                      const members = INSTRUMENTS[kind].filter((name) => LABELS[name].family === family);
+                      return members.length ? (
+                        <optgroup key={family} label={family}>
+                          {members.map((name) => <option key={name} value={name}>{instrumentLabel(name)}</option>)}
+                        </optgroup>
+                      ) : null;
+                    })}
+              </select>
+              <input
+                id={`volume-${id}`}
+                className="head-volume"
+                type="range"
+                aria-label={`${title} volume`}
+                title={`${volume > 0 ? "+" : ""}${volume.toFixed(1)} dB`}
+                min={RANGES.gainDb[0]}
+                max={RANGES.gainDb[1]}
+                step={0.5}
+                value={volume}
+                onPointerDown={onVolumeBegin}
+                onChange={(event) => onVolume(Number(event.target.value))}
+              />
+            </div>
           )}
         </div>
         <div className="gutter" aria-hidden="true">
