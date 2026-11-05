@@ -1,0 +1,262 @@
+"""Hum or sung line to grid-aligned, in-key notes.
+
+Two engines share one output path:
+  basic-pitch  Spotify's model, then a monophonic cleanup pass.
+  pyin         Frame-level f0, voted per sixteenth note, split on energy dips.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import tempfile
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
+
+import librosa
+import numpy as np
+import soundfile as sf
+
+from .music import GRID, Key, Note, detect_key, infer_bars, snap_float_pitch, snap_to_grid
+
+SR = 22050
+HOP = 256
+FMIN = 65.0  # C2, a low male hum
+FMAX = 1050.0  # about C6
+MIN_RMS = 0.002  # below this the take is treated as silence
+OCTAVE_GHOSTS = {12, 19, 24}  # harmonics the polyphonic model reports as notes
+SAME_NOTE_SEMITONES = 0.75  # vibrato and drift inside this stay one note
+
+
+@dataclass(frozen=True)
+class RawNote:
+    """A note before the scale snap. Pitch stays fractional so a flat singer is not
+    rounded onto the wrong semitone before we know the key."""
+
+    pitch: float
+    start: float
+    duration: float
+    velocity: float
+
+
+@dataclass
+class Transcription:
+    notes: list[Note]
+    key: Key
+    detected_key: Key
+    bars: int
+    engine: str
+    warnings: list[str] = field(default_factory=list)
+
+
+@lru_cache(maxsize=1)
+def load_basic_pitch_model():
+    from basic_pitch import ICASSP_2022_MODEL_PATH
+    from basic_pitch.inference import Model
+
+    return Model(ICASSP_2022_MODEL_PATH)
+
+
+def _basic_pitch_events(y: np.ndarray, bpm: float) -> list[tuple[float, float, int, float]]:
+    from basic_pitch.inference import predict
+
+    min_note_ms = max(58.0, 60_000 / bpm / 4 * 0.6)
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "take.wav")
+        sf.write(path, y, SR)
+        with contextlib.redirect_stdout(io.StringIO()):  # the library prints per call
+            _, _, events = predict(
+                path,
+                load_basic_pitch_model(),
+                onset_threshold=0.5,
+                frame_threshold=0.3,
+                minimum_note_length=min_note_ms,
+                minimum_frequency=FMIN,
+                maximum_frequency=FMAX,
+                melodia_trick=True,
+            )
+    return [(float(e[0]), float(e[1]), int(e[2]), float(e[3])) for e in events]
+
+
+def _monophonic(events: list[tuple[float, float, int, float]]) -> list[tuple[float, float, int, float]]:
+    """Keeps one note at a time: strongest wins, harmonic ghosts go first."""
+    ranked = sorted(events, key=lambda e: e[3] * (e[1] - e[0]), reverse=True)
+    kept: list[tuple[float, float, int, float]] = []
+    for start, end, pitch, amp in ranked:
+        overlaps = [k for k in kept if start < k[1] and end > k[0]]
+        if any(abs(pitch - k[2]) in OCTAVE_GHOSTS for k in overlaps):
+            continue
+        for k_start, k_end, _, _ in overlaps:
+            if k_start <= start < k_end:
+                start = k_end
+            if k_start < end <= k_end:
+                end = k_start
+        if end - start > 0.04:
+            kept.append((start, end, pitch, amp))
+    return sorted(kept)
+
+
+def _basic_pitch_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
+    beats = bpm / 60
+    notes = []
+    for start, end, pitch, amp in _monophonic(_basic_pitch_events(y, bpm)):
+        notes.append(
+            RawNote(
+                pitch=float(pitch),
+                start=snap_to_grid(max(0.0, start - latency_s) * beats),
+                duration=max(GRID, snap_to_grid((end - start) * beats)),
+                velocity=round(float(np.clip(amp + 0.3, 0.3, 1.0)), 3),
+            )
+        )
+    return _merge_fragments(_resolve_overlaps(notes))
+
+
+def _tuning_offset(midi: np.ndarray) -> float:
+    """Whole-take offset in semitones. A circular mean, because offsets near +/-0.5 wrap."""
+    fractions = midi[~np.isnan(midi)]
+    angles = 2 * np.pi * (fractions - np.round(fractions))
+    return float(np.angle(np.mean(np.exp(1j * angles))) / (2 * np.pi))
+
+
+def _pyin_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
+    f0, voiced, _ = librosa.pyin(y, fmin=FMIN, fmax=FMAX, sr=SR, frame_length=2048, hop_length=HOP)
+    rms = librosa.feature.rms(y=y, frame_length=1024, hop_length=HOP)[0]
+    frames = min(len(f0), len(rms))
+    f0, voiced, rms = f0[:frames], voiced[:frames], rms[:frames]
+    if not voiced.any():
+        return []
+
+    midi = librosa.hz_to_midi(np.where(voiced, f0, np.nan))
+    midi = midi - _tuning_offset(midi)
+
+    step_seconds = 60 / bpm * GRID
+    times = librosa.frames_to_time(np.arange(frames), sr=SR, hop_length=HOP) - latency_s
+    index = np.floor(times / step_seconds + 0.5).astype(int)
+    steps = int(index.max()) + 1
+    pitch_per_step = np.full(steps, np.nan)
+    energy_per_step = np.zeros(steps)
+    for step in range(steps):
+        mask = index == step
+        if mask.any():
+            energy_per_step[step] = float(rms[mask].mean())
+            if np.mean(~np.isnan(midi[mask])) >= 0.4:
+                pitch_per_step[step] = float(np.nanmedian(midi[mask]))
+
+    peak = float(energy_per_step.max()) or 1.0
+    notes: list[RawNote] = []
+    current: list[int] = []
+
+    def close(end_step: int) -> None:
+        notes.append(
+            RawNote(
+                pitch=float(np.median(pitch_per_step[current])),
+                start=current[0] * GRID,
+                duration=(end_step - current[0]) * GRID,
+                velocity=round(float(np.clip(energy_per_step[current].max() / peak, 0.35, 1.0)), 3),
+            )
+        )
+        current.clear()
+
+    for step, value in enumerate(pitch_per_step):
+        if current:
+            centre = float(np.median(pitch_per_step[current]))
+            moved = np.isnan(value) or abs(value - centre) > SAME_NOTE_SEMITONES
+            reattack = (
+                energy_per_step[step] > 1.35 * energy_per_step[step - 1]
+                and energy_per_step[step - 1] < 0.65 * energy_per_step[current].max()
+            )
+            if moved or reattack:
+                close(step)
+        if not np.isnan(value):
+            current.append(step)
+    if current:
+        close(steps)
+    return _merge_fragments(notes)
+
+
+def _merge_fragments(notes: list[RawNote]) -> list[RawNote]:
+    """Joins what is really one sung note: touching same-pitch pieces, and one-step scoops."""
+    merged: list[RawNote] = []
+    for note in notes:
+        last = merged[-1] if merged else None
+        touching = last is not None and last.start + last.duration >= note.start
+        close_pitch = last is not None and abs(last.pitch - note.pitch) <= 2
+        if touching and abs(last.pitch - note.pitch) <= SAME_NOTE_SEMITONES:
+            whole = last.duration + note.duration
+            pitch = (last.pitch * last.duration + note.pitch * note.duration) / whole
+            merged[-1] = replace(last, pitch=pitch, duration=whole)
+        elif touching and close_pitch and last.duration <= GRID:
+            merged[-1] = replace(note, start=last.start, duration=last.duration + note.duration)
+        elif touching and close_pitch and note.duration <= GRID:
+            merged[-1] = replace(last, duration=last.duration + note.duration)
+        else:
+            merged.append(note)
+    return merged
+
+
+def _resolve_overlaps(notes: list[RawNote]) -> list[RawNote]:
+    ordered = sorted(notes, key=lambda n: (n.start, -n.duration))
+    resolved: list[RawNote] = []
+    for note in ordered:
+        if resolved and note.start <= resolved[-1].start:
+            continue
+        if resolved and resolved[-1].start + resolved[-1].duration > note.start:
+            last = resolved[-1]
+            resolved[-1] = replace(last, duration=note.start - last.start)
+        resolved.append(note)
+    return resolved
+
+
+def transcribe_melody(
+    y: np.ndarray,
+    bpm: float,
+    key: Key | None = None,
+    bars: int | None = None,
+    engine: str = "pyin",
+    latency_ms: float = 0.0,
+) -> Transcription:
+    warnings: list[str] = []
+    if len(y) == 0 or float(np.sqrt(np.mean(y**2))) < MIN_RMS:
+        fallback = key or Key("C", "major")
+        return Transcription([], fallback, fallback, bars or 2, engine, ["No voice detected in this take."])
+
+    peak = float(np.max(np.abs(y)))
+    if peak > 0:
+        y = y / peak * 0.9
+    latency_s = latency_ms / 1000
+    if engine == "basic-pitch":
+        raw = _basic_pitch_notes(y, bpm, latency_s)
+    elif engine == "pyin":
+        raw = _pyin_notes(y, bpm, latency_s)
+    else:
+        raise ValueError(f"unknown engine: {engine}")
+    if not raw:
+        warnings.append("Heard sound but no clear pitch. Try humming a little louder.")
+
+    detected = detect_key(
+        [Note(int(round(n.pitch)), n.start, n.duration, n.velocity) for n in raw]
+    )
+    final_key = key or detected
+    notes = [
+        Note(snap_float_pitch(n.pitch, final_key), n.start, n.duration, n.velocity)
+        for n in _resolve_overlaps(raw)
+    ]
+    last = max((n.start + n.duration for n in notes), default=0.0)
+    final_bars = bars or infer_bars(last)
+    limit = final_bars * 4
+    clipped = [
+        replace(n, duration=min(n.duration, limit - n.start)) for n in notes if n.start < limit
+    ]
+    return Transcription(clipped, final_key, detected, final_bars, engine, warnings)
+
+
+def to_bass_register(notes: list[Note]) -> list[Note]:
+    """Sung basslines arrive an octave or two high, so drop them into E1..G3."""
+    if not notes:
+        return notes
+    centre = float(np.median([n.pitch for n in notes]))
+    shift = 0
+    while centre + shift > 48:
+        shift -= 12
+    return [replace(n, pitch=max(28, n.pitch + shift)) for n in notes]
