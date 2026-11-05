@@ -15,3 +15,4 @@ web/.data/
 evals/out/dev.json
 .DS_Store
 evals/out/*.log
+audio/.takes/

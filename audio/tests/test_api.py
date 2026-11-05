@@ -83,3 +83,12 @@ def test_bad_parameters_are_rejected(client, data, status):
 def test_non_audio_upload_is_rejected(client):
     files = {"audio": ("x.txt", io.BytesIO(b"not audio"), "text/plain")}
     assert client.post("/transcribe/drums", files=files, data={"bpm": 100}).status_code == 415
+
+
+def test_takes_are_kept_only_when_asked(client, tmp_path, monkeypatch):
+    _, y = hum()
+    client.post("/transcribe/melody", files=wav(y), data={"bpm": 100})
+    assert list(tmp_path.iterdir()) == []
+    monkeypatch.setenv("MOUTHPIECE_TAKES_DIR", str(tmp_path))
+    client.post("/transcribe/melody", files=wav(y), data={"bpm": 100})
+    assert sorted(p.suffix for p in tmp_path.iterdir()) == [".json", ".wav"]

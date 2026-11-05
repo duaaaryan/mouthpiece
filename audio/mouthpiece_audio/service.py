@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import io
+import json
+import os
+import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import librosa
 import numpy as np
@@ -26,6 +30,21 @@ def read_audio(data: bytes, sr: int) -> np.ndarray:
         raise HTTPException(status_code=415, detail="Upload a WAV, FLAC or OGG file.") from error
     mono = y.mean(axis=1)
     return librosa.resample(mono, orig_sr=source_sr, target_sr=sr) if source_sr != sr else mono
+
+
+def keep_take(route: str, data: bytes, details: dict) -> None:
+    """With MOUTHPIECE_TAKES_DIR set, keeps real takes so failures can be replayed.
+
+    This is local debugging for consenting testers, and stays off by default.
+    """
+    folder = os.environ.get("MOUTHPIECE_TAKES_DIR")
+    if not folder:
+        return
+    path = Path(folder)
+    path.mkdir(parents=True, exist_ok=True)
+    stem = f"{time.strftime('%Y%m%d-%H%M%S')}-{route}"
+    (path / f"{stem}.wav").write_bytes(data)
+    (path / f"{stem}.json").write_text(json.dumps(details, indent=2))
 
 
 def check_bpm(bpm: float) -> None:
@@ -71,14 +90,17 @@ async def melody(
         raise HTTPException(status_code=413, detail="Audio is larger than 25 MB.")
     result = transcribe_melody(read_audio(data, SR), bpm, parse_key(key), bars, engine, latency_ms)
     notes = to_bass_register(result.notes) if layer == "bass" else result.notes
-    return {
+    reply = {
         "notes": [n.to_dict() for n in notes],
         "key": result.key.to_dict(),
         "detected_key": result.detected_key.to_dict(),
         "bars": result.bars,
         "engine": result.engine,
+        "sung_bpm": result.sung_bpm,
         "warnings": result.warnings,
     }
+    keep_take("melody", data, {"bpm": bpm, "key": key, "bars": bars, "reply": reply})
+    return reply
 
 
 @app.post("/transcribe/drums")
@@ -94,8 +116,10 @@ async def drums(
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Audio is larger than 25 MB.")
     result = transcribe_drums(read_audio(data, DRUM_SR), bpm, bars, latency_ms)
-    return {
+    reply = {
         "notes": [n.to_dict() for n in result.notes],
         "bars": result.bars,
         "warnings": result.warnings,
     }
+    keep_take("drums", data, {"bpm": bpm, "bars": bars, "reply": reply})
+    return reply
