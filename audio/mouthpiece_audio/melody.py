@@ -81,7 +81,9 @@ def _basic_pitch_events(y: np.ndarray, bpm: float) -> list[tuple[float, float, i
     return [(float(e[0]), float(e[1]), int(e[2]), float(e[3])) for e in events]
 
 
-def _monophonic(events: list[tuple[float, float, int, float]]) -> list[tuple[float, float, int, float]]:
+def _monophonic(
+    events: list[tuple[float, float, int, float]],
+) -> list[tuple[float, float, int, float]]:
     """Keeps one note at a time: strongest wins, harmonic ghosts go first."""
     ranked = sorted(events, key=lambda e: e[3] * (e[1] - e[0]), reverse=True)
     kept: list[tuple[float, float, int, float]] = []
@@ -274,7 +276,9 @@ def transcribe_melody(
     warnings: list[str] = []
     if len(y) == 0 or float(np.sqrt(np.mean(y**2))) < MIN_RMS:
         fallback = key or Key("C", "major")
-        return Transcription([], fallback, fallback, bars or 2, engine, ["No voice detected in this take."])
+        return Transcription(
+            [], fallback, fallback, bars or 2, engine, ["No voice detected in this take."]
+        )
 
     peak = float(np.max(np.abs(y)))
     if peak > 0:
@@ -291,9 +295,7 @@ def transcribe_melody(
     if not raw:
         warnings.append("Heard sound but no clear pitch. Try humming a little louder.")
 
-    detected = detect_key(
-        [Note(int(round(n.pitch)), n.start, n.duration, n.velocity) for n in raw]
-    )
+    detected = detect_key([Note(int(round(n.pitch)), n.start, n.duration, n.velocity) for n in raw])
     final_key = key or detected
     notes = [
         Note(snap_float_pitch(n.pitch, final_key), n.start, n.duration, n.velocity)

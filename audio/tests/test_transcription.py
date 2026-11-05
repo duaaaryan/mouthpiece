@@ -1,0 +1,95 @@
+"""Known-answer checks: small floors, so CI catches a broken pipeline, not a 1% drift.
+The real accuracy numbers come from evals/transcription_eval.py."""
+
+import numpy as np
+import pytest
+import synth
+from transcription_eval import DRUMS, match
+
+from mouthpiece_audio.drums import HAT, KICK, SNARE, classify_hit, transcribe_drums
+from mouthpiece_audio.melody import _monophonic, to_bass_register, transcribe_melody
+from mouthpiece_audio.music import Key, Note
+
+
+def score(seed, bpm=100.0):
+    return synth.make_score(np.random.default_rng(seed), bpm)
+
+
+@pytest.mark.parametrize("seed", [11, 12, 13])
+def test_clean_hum_is_transcribed_exactly(seed):
+    truth = score(seed)
+    y = synth.render_hum(truth, synth.CLEAN, seed)
+    result = transcribe_melody(y, 100.0, Key(**truth["key"]), 2)
+    hits, total, found = match(
+        [(n["pitch"], n["start"]) for n in truth["notes"]],
+        [(n.pitch, n.start) for n in result.notes],
+    )
+    assert hits / total >= 0.9
+    assert hits / found >= 0.9
+
+
+def test_notes_are_on_grid_in_key_and_inside_the_loop():
+    truth = score(14)
+    key = Key(**truth["key"])
+    result = transcribe_melody(synth.render_hum(truth, synth.TYPICAL, 14), 100.0, key, 2)
+    assert result.notes
+    for note in result.notes:
+        assert note.pitch % 12 in key.pitch_classes()
+        assert (note.start / 0.25).is_integer()
+        assert note.start + note.duration <= 8
+
+
+def test_notes_never_overlap():
+    truth = score(15)
+    notes = transcribe_melody(synth.render_hum(truth, synth.TYPICAL, 15), 100.0, None, 2).notes
+    for first, second in zip(notes, notes[1:], strict=False):
+        assert first.start + first.duration <= second.start
+
+
+def test_silence_warns_instead_of_inventing_notes():
+    result = transcribe_melody(np.zeros(22050), 100.0)
+    assert result.notes == []
+    assert result.warnings
+
+
+def test_unknown_engine_is_rejected():
+    with pytest.raises(ValueError):
+        transcribe_melody(synth.render_hum(score(16), synth.CLEAN, 16), 100.0, engine="magic")
+
+
+def test_monophonic_drops_harmonic_ghosts():
+    events = [(0.0, 2.0, 69, 0.9), (0.1, 0.5, 81, 0.3)]
+    assert [e[2] for e in _monophonic(events)] == [69]
+
+
+def test_bass_register_moves_whole_octaves():
+    notes = [Note(64, 0, 1, 0.8), Note(67, 1, 1, 0.8)]
+    low = to_bass_register(notes)
+    assert low[0].pitch == 40
+    assert low[1].pitch - low[0].pitch == 3
+
+
+@pytest.mark.parametrize(
+    "make,expected", [(synth._kick, KICK), (synth._snare, SNARE), (synth._hat, HAT)]
+)
+def test_classifier_on_isolated_hits(make, expected):
+    rng = np.random.default_rng(3)
+    assert classify_hit(make(rng)[:1800]) == expected
+
+
+def test_beatbox_known_answer():
+    rng = np.random.default_rng(21)
+    truth = synth.make_drum_score(rng, 100.0)
+    result = transcribe_drums(synth.render_beatbox(truth, 15, 0.005, 21), 100.0, 2)
+    hits, total, found = match(
+        [(DRUMS[h["drum"]], h["start"]) for h in truth["hits"]],
+        [(n.pitch, n.start) for n in result.notes],
+    )
+    assert hits / total >= 0.85
+    assert hits / found >= 0.85
+
+
+def test_beatbox_silence_warns():
+    result = transcribe_drums(np.zeros(22050), 100.0)
+    assert result.notes == []
+    assert result.warnings

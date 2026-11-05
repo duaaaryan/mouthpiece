@@ -44,7 +44,9 @@ def classify_hit(segment: np.ndarray) -> int:
 def onset_envelope(y: np.ndarray) -> np.ndarray:
     """Per-band flux, each band normalised. A kick only moves the bottom few mel bands,
     so averaging across all of them, as the default does, buries it."""
-    mel = librosa.feature.melspectrogram(y=y, sr=SR, hop_length=HOP, n_fft=1024, n_mels=48, fmax=SR / 2)
+    mel = librosa.feature.melspectrogram(
+        y=y, sr=SR, hop_length=HOP, n_fft=1024, n_mels=48, fmax=SR / 2
+    )
     log_mel = librosa.power_to_db(mel, ref=np.max, top_db=60)
     flux = np.maximum(0.0, np.diff(log_mel, axis=1, prepend=log_mel[:, :1]))
     bands = (flux[:6].mean(axis=0), flux[6:24].mean(axis=0), flux[24:].mean(axis=0))

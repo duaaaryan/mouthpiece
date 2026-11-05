@@ -69,9 +69,7 @@ async def melody(
     data = await audio.read()
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Audio is larger than 25 MB.")
-    result = transcribe_melody(
-        read_audio(data, SR), bpm, parse_key(key), bars, engine, latency_ms
-    )
+    result = transcribe_melody(read_audio(data, SR), bpm, parse_key(key), bars, engine, latency_ms)
     notes = to_bass_register(result.notes) if layer == "bass" else result.notes
     return {
         "notes": [n.to_dict() for n in notes],
