@@ -1,5 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { foldIntoRange, noteSegments } from "@/lib/player";
+import { busHeadroomDb, foldIntoRange, noteSegments, softClip } from "@/lib/player";
+
+describe("protecting the output", () => {
+  it("leaves normal levels untouched", () => {
+    expect(softClip(0.5)).toBe(0.5);
+    expect(softClip(-0.8)).toBe(-0.8);
+  });
+
+  it("can never reach full scale, however hard it is driven", () => {
+    for (let level = 0; level <= 8; level += 0.01) {
+      expect(Math.abs(softClip(level))).toBeLessThan(0.98);
+      expect(Math.abs(softClip(-level))).toBeLessThan(0.98);
+    }
+  });
+
+  it("gets louder smoothly, with no step at the knee", () => {
+    let last = 0;
+    for (let level = 0; level <= 2; level += 0.001) {
+      const next = softClip(level);
+      expect(next).toBeGreaterThanOrEqual(last);
+      expect(next - last).toBeLessThan(0.002);
+      last = next;
+    }
+  });
+
+  it("gives more room as tracks stack up", () => {
+    expect(busHeadroomDb(1)).toBe(-5);
+    expect(busHeadroomDb(3)).toBe(-5);
+    expect(busHeadroomDb(6)).toBeCloseTo(-8, 0);
+    expect(busHeadroomDb(12)).toBeCloseTo(-11, 0);
+  });
+});
 
 describe("sampled voice planning", () => {
   it("starts a short note in the body of a slow-swelling recording", () => {

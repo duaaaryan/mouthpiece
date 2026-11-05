@@ -1,5 +1,8 @@
+import { analyse, type Reading } from "./analysis";
 import catalogue from "./instruments.json";
 import { CLAP, CRASH, HAT, HIGH_TOM, KICK, LOW_TOM, OPEN_HAT, SNARE, type Layer, type LayerKind, type Loop } from "./loop";
+import { HIGH_SHELF_HZ, LOW_SHELF_HZ, masterMix, trackMix, type Mix } from "./mix";
+import type { Readings } from "./mix-report";
 
 type ToneModule = typeof import("tone");
 type Sampled = { release: number; reverb: number; octaves: number[]; strum?: number; swell: number; sustained: boolean };
@@ -12,8 +15,10 @@ interface Voice {
 
 const SAMPLED: Record<string, Sampled> = catalogue.sampled;
 const ANCHORS = ["C", "Eb", "Gb", "A"];
-const TRACK_PAN: Record<LayerKind, number> = { melody: -0.08, improv: 0.34, part: 0, chords: 0, bass: 0, drums: 0 };
-const PART_PANS = [-0.42, 0.42, -0.24, 0.24, -0.58, 0.58, -0.12]; // extra tracks fan out across the stage
+const BUS_HEADROOM_DB = -5; // for up to three tracks
+const MASTER_CEILING_DB = -3;
+const SOFT_KNEE = 0.8; // the safety clipper is transparent below this level
+const SOFT_RANGE = 0.17; // and rounds everything above it, so output can never reach 1
 const WIDE_TRACKS: LayerKind[] = ["chords"]; // a mono sample has no width, so a chorus adds it
 
 const SAMPLE_SECONDS = 2.8; // recordings run 3.1 s, less room for notes pitched up from an anchor
@@ -167,10 +172,97 @@ function electronicKit(Tone: ToneModule, output: object): Voice {
   };
 }
 
+interface Strip {
+  input: object;
+  nodes: { dispose: () => void }[];
+  fader: InstanceType<ToneModule["Gain"]>;
+  apply: (mix: Mix) => void;
+  meter?: InstanceType<ToneModule["Meter"]>;
+}
+
+function dbToGain(db: number): number {
+  return 10 ** (db / 20);
+}
+
+/** Tracks add up by power, so each doubling of the count needs 3 dB more room. */
+export function busHeadroomDb(tracks: number): number {
+  return BUS_HEADROOM_DB - 10 * Math.log10(Math.max(1, tracks / 3));
+}
+
+/** The last stage before the speakers. The browser's limiter lets fast peaks through, and this cannot. */
+export function softClip(sample: number): number {
+  const level = Math.abs(sample);
+  if (level <= SOFT_KNEE) return sample;
+  return Math.sign(sample) * (SOFT_KNEE + SOFT_RANGE * Math.tanh((level - SOFT_KNEE) / SOFT_RANGE));
+}
+
+/** One channel strip: low cut, EQ, compressor, fader, pan, then sends taken after the fader. */
+function channelStrip(Tone: ToneModule, wide: boolean, output: object, reverb?: object, delay?: object): Strip {
+  const lowCut = new Tone.Filter({ type: "highpass", frequency: 20, rolloff: -24 });
+  const low = new Tone.Filter({ type: "lowshelf", frequency: LOW_SHELF_HZ });
+  const mid = new Tone.Filter({ type: "peaking", frequency: 1000, Q: 1 });
+  const high = new Tone.Filter({ type: "highshelf", frequency: HIGH_SHELF_HZ });
+  const compressor = new Tone.Compressor({ threshold: 0, ratio: 1, knee: 6, attack: 0.01, release: 0.15 });
+  const fader = new Tone.Gain(1);
+  const pan = new Tone.Panner(0).connect(output as never);
+  const reverbSend = new Tone.Gain(0);
+  const delaySend = new Tone.Gain(0);
+  const nodes: Strip["nodes"] = [lowCut, low, mid, high, compressor, fader, pan, reverbSend, delaySend];
+  lowCut.chain(low, mid, high, compressor, fader, pan);
+  // Two statements on purpose: connect() returns the node it was called on, so chaining these
+  // would wire the fader straight into the effect at full level and skip the send.
+  fader.connect(reverbSend);
+  fader.connect(delaySend);
+  if (reverb) reverbSend.connect(reverb as never);
+  if (delay) delaySend.connect(delay as never);
+
+  let input: object = lowCut;
+  if (wide) {
+    const chorus = new Tone.Chorus({ frequency: 0.6, delayTime: 4, depth: 0.5, spread: 180, wet: 0.45 }).connect(lowCut).start();
+    nodes.push(chorus);
+    input = chorus;
+  }
+  const apply = (mix: Mix) => {
+    lowCut.frequency.value = mix.lowCutHz;
+    low.gain.value = mix.lowDb;
+    mid.gain.value = mix.midDb;
+    mid.frequency.value = mix.midHz;
+    high.gain.value = mix.highDb;
+    compressor.threshold.value = -36 * mix.comp;
+    compressor.ratio.value = 1 + 5 * mix.comp;
+    fader.gain.value = dbToGain(mix.gainDb); // browsers add a compressor's make-up gain themselves
+    pan.pan.value = mix.pan;
+    reverbSend.gain.value = mix.reverb;
+    delaySend.gain.value = mix.delay;
+  };
+  return { input, nodes, fader, apply };
+}
+
+function makeVoice(Tone: ToneModule, layer: Layer, input: object): Voice {
+  if (layer.kind === "drums") return layer.instrument === "electronic kit" ? electronicKit(Tone, input) : acousticKit(Tone, input);
+  return sampledVoice(Tone, SAMPLED[layer.instrument] ? layer.instrument : "soft lead", input);
+}
+
+/** Renders one track through its strip, without room or master, so what is measured is that track. */
+async function renderStem(Tone: ToneModule, loop: Loop, layer: Layer): Promise<{ left: Float32Array; right: Float32Array; rate: number }> {
+  const beatSeconds = 60 / loop.bpm;
+  const seconds = (loop.bars * 4 + 1) * beatSeconds;
+  const buffer = await Tone.Offline(async () => {
+    const strip = channelStrip(Tone, layer.kind === "chords", Tone.getDestination());
+    strip.apply(trackMix(loop, layer));
+    const voice = makeVoice(Tone, layer, strip.input);
+    await Tone.loaded();
+    for (const note of layer.notes) {
+      voice.play(note.pitch, note.duration * beatSeconds * 0.97, note.start * beatSeconds, note.velocity);
+    }
+  }, seconds, 2, 44100);
+  return { left: buffer.getChannelData(0), right: buffer.getChannelData(1), rate: buffer.sampleRate };
+}
+
 interface Channel {
   key: string;
   voice: Voice;
-  nodes: { dispose: () => void }[];
+  strip: Strip;
 }
 
 /** Owns Tone.js. Loaded on first use, because browsers refuse audio before a gesture. */
@@ -178,18 +270,33 @@ export class Player {
   private Tone?: ToneModule;
   private bus?: object;
   private reverb?: object;
+  private delay?: InstanceType<ToneModule["FeedbackDelay"]>;
+  private glue?: InstanceType<ToneModule["Compressor"]>;
+  private output?: InstanceType<ToneModule["Gain"]>;
+  private headroom?: InstanceType<ToneModule["Gain"]>;
+  private outputMeter?: InstanceType<ToneModule["Meter"]>;
   private parts: { dispose: () => void }[] = [];
   private channels = new Map<string, Channel>();
   private generation = 0;
+  private scheduled = "";
 
   private async ready(): Promise<ToneModule> {
     if (!this.Tone) {
       const Tone = await import("tone");
+      // Playback latency is invisible here, and a bigger buffer stops the dropouts that sound like clipping.
+      Tone.setContext(new Tone.Context({ latencyHint: "playback", lookAhead: 0.2 }));
       await Tone.start();
-      const limiter = new Tone.Limiter(-1).toDestination();
-      const glue = new Tone.Compressor({ threshold: -16, ratio: 2.5, attack: 0.02, release: 0.2 }).connect(limiter);
-      this.reverb = new Tone.Reverb({ decay: 2.2, preDelay: 0.02, wet: 1 }).connect(glue);
-      this.bus = glue;
+      const safety = new Tone.WaveShaper(softClip, 4096).toDestination();
+      safety.oversample = "2x";
+      const limiter = new Tone.Limiter(MASTER_CEILING_DB).connect(safety);
+      this.outputMeter = new Tone.Meter({ smoothing: 0.7 });
+      safety.connect(this.outputMeter);
+      this.output = new Tone.Gain(1).connect(limiter);
+      this.glue = new Tone.Compressor({ threshold: -16, ratio: 2.5, knee: 6, attack: 0.02, release: 0.2 }).connect(this.output);
+      this.headroom = new Tone.Gain(dbToGain(BUS_HEADROOM_DB)).connect(this.glue);
+      this.reverb = new Tone.Reverb({ decay: 2.2, preDelay: 0.02, wet: 1 }).connect(this.headroom);
+      this.delay = new Tone.FeedbackDelay({ delayTime: 0.3, feedback: 0.32, wet: 1 }).connect(this.headroom);
+      this.bus = this.headroom;
       this.Tone = Tone;
     }
     return this.Tone;
@@ -223,8 +330,65 @@ export class Player {
     return transport.ticks / transport.PPQ;
   }
 
+  /** Moves faders and EQ straight away, with no gap in the audio. */
+  applyMix(loop: Loop): void {
+    if (!this.Tone || !this.glue || !this.output || !this.delay) return;
+    for (const layer of loop.layers) this.channels.get(layer.id)?.strip.apply(trackMix(loop, layer));
+    const master = masterMix(loop);
+    const sounding = loop.layers.filter((layer) => layer.notes.length > 0 && !layer.muted).length;
+    if (this.headroom) this.headroom.gain.value = dbToGain(busHeadroomDb(sounding));
+    this.output.gain.value = dbToGain(master.gainDb);
+    this.glue.threshold.value = -6 - 24 * master.glue;
+    this.glue.ratio.value = 1 + 3 * master.glue;
+    this.delay.delayTime.value = (60 / loop.bpm) * 0.75;
+  }
+
+  /** Live levels in dB, for the meters. */
+  levels(): Record<string, number> {
+    const levels: Record<string, number> = {};
+    if (!this.isPlaying()) return levels;
+    this.channels.forEach((channel, id) => {
+      const value = channel.strip.meter?.getValue();
+      if (typeof value === "number") levels[id] = value;
+    });
+    const out = this.outputMeter?.getValue();
+    if (typeof out === "number") levels.master = out;
+    return levels;
+  }
+
+  /** Renders each track and measures it, so the mix engineer works from the real sound. */
+  async measure(loop: Loop): Promise<Readings> {
+    const Tone = await this.ready();
+    const wasPlaying = this.isPlaying();
+    if (wasPlaying) this.stop();
+    const anySolo = loop.layers.some((l) => l.solo);
+    const sounding = loop.layers.filter((l) => l.notes.length > 0 && !l.muted && (!anySolo || l.solo));
+    const stems: Record<string, Reading> = {};
+    let sumLeft: Float32Array | undefined;
+    let sumRight: Float32Array | undefined;
+    let rate = 44100;
+    for (const layer of sounding) {
+      const stem = await renderStem(Tone, loop, layer);
+      stems[layer.id] = analyse(stem.left, stem.right, stem.rate);
+      rate = stem.rate;
+      sumLeft ??= new Float32Array(stem.left.length);
+      sumRight ??= new Float32Array(stem.right.length);
+      for (let i = 0; i < stem.left.length; i += 1) {
+        sumLeft[i] += stem.left[i];
+        sumRight[i] += stem.right[i];
+      }
+    }
+    const empty = new Float32Array(1);
+    return { stems, mix: analyse(sumLeft ?? empty, sumRight ?? empty, rate) };
+  }
+
   update(loop: Loop): void {
     if (!this.isPlaying()) return;
+    const notes = JSON.stringify(loop.layers.map((l) => [l.id, l.instrument, l.muted, l.solo, l.notes]));
+    if (notes === this.scheduled) {
+      this.applyMix(loop);
+      return;
+    }
     this.generation += 1;
     const current = this.generation;
     void this.prepare(loop).then(() => {
@@ -243,43 +407,20 @@ export class Player {
     for (const [id, channel] of this.channels) {
       if (!loop.layers.some((l) => l.id === id && `${id}|${l.instrument}` === channel.key)) {
         channel.voice.dispose();
-        channel.nodes.forEach((node) => node.dispose());
+        channel.strip.nodes.forEach((node) => node.dispose());
         this.channels.delete(id);
       }
     }
-    const parts = loop.layers.filter((l) => l.kind === "part");
     for (const layer of loop.layers) {
       if (this.channels.has(layer.id)) continue;
-      const pan = layer.kind === "part" ? PART_PANS[parts.indexOf(layer) % PART_PANS.length] : TRACK_PAN[layer.kind];
-      this.channels.set(layer.id, this.channel(Tone, layer, pan));
+      const strip = channelStrip(Tone, WIDE_TRACKS.includes(layer.kind), this.bus as object, this.reverb, this.delay);
+      strip.meter = new Tone.Meter({ smoothing: 0.7 });
+      strip.fader.connect(strip.meter);
+      strip.nodes.push(strip.meter);
+      this.channels.set(layer.id, { key: `${layer.id}|${layer.instrument}`, voice: makeVoice(Tone, layer, strip.input), strip });
     }
+    this.applyMix(loop);
     await Tone.loaded();
-  }
-
-  private channel(Tone: ToneModule, layer: Layer, position: number): Channel {
-    const nodes: { dispose: () => void }[] = [];
-    const pan = new Tone.Panner(position).connect(this.bus as never);
-    nodes.push(pan);
-    let input: object = pan;
-    if (WIDE_TRACKS.includes(layer.kind)) {
-      const chorus = new Tone.Chorus({ frequency: 0.6, delayTime: 4, depth: 0.5, spread: 180, wet: 0.45 }).connect(pan).start();
-      nodes.push(chorus);
-      input = chorus;
-    }
-    const send = new Tone.Gain(SAMPLED[layer.instrument]?.reverb ?? 0.08).connect(this.reverb as never);
-    nodes.push(send);
-    const key = `${layer.id}|${layer.instrument}`;
-    if (layer.kind === "drums") {
-      const voice = layer.instrument === "electronic kit" ? electronicKit(Tone, input) : acousticKit(Tone, input);
-      (input as InstanceType<typeof Tone.Panner>).connect(send);
-      return { key, voice, nodes };
-    }
-    const fan = new Tone.Gain(1);
-    fan.connect(input as never);
-    fan.connect(send);
-    nodes.push(fan);
-    const instrument = SAMPLED[layer.instrument] ? layer.instrument : "soft lead";
-    return { key, voice: sampledVoice(Tone, instrument, fan), nodes };
   }
 
   private schedule(loop: Loop): void {
@@ -291,7 +432,9 @@ export class Player {
     transport.loopStart = 0;
     transport.loopEnd = `${loop.bars}m`;
     const beatSeconds = 60 / loop.bpm;
-    for (const layer of loop.layers.filter((l) => !l.muted)) {
+    this.scheduled = JSON.stringify(loop.layers.map((l) => [l.id, l.instrument, l.muted, l.solo, l.notes]));
+    const anySolo = loop.layers.some((l) => l.solo);
+    for (const layer of loop.layers.filter((l) => !l.muted && (!anySolo || l.solo))) {
       const voice = this.channels.get(layer.id)?.voice;
       if (!voice) continue;
       const seen = new Map<number, number>();
