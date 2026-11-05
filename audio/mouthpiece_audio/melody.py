@@ -1,8 +1,9 @@
 """Hum or sung line to grid-aligned, in-key notes.
 
-Two engines share one output path:
+Three engines share one output path:
   basic-pitch  Spotify's model, then a monophonic cleanup pass.
   pyin         Frame-level f0, voted per sixteenth note, split on energy dips.
+  hybrid       Basic Pitch's note boundaries with pYIN's fractional pitch.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ FMAX = 1050.0  # about C6
 MIN_RMS = 0.002  # below this the take is treated as silence
 OCTAVE_GHOSTS = {12, 19, 24}  # harmonics the polyphonic model reports as notes
 SAME_NOTE_SEMITONES = 0.75  # vibrato and drift inside this stay one note
+DIP_RATIO = 0.45  # level this far below its surroundings counts as a new attack
 
 
 @dataclass(frozen=True)
@@ -109,7 +111,13 @@ def _basic_pitch_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawN
                 velocity=round(float(np.clip(amp + 0.3, 0.3, 1.0)), 3),
             )
         )
-    return _merge_fragments(_resolve_overlaps(notes))
+    rms = librosa.feature.rms(y=y, frame_length=512, hop_length=HOP)[0]
+    times = librosa.frames_to_time(np.arange(len(rms)), sr=SR, hop_length=HOP) - latency_s
+    step_seconds = 60 / bpm * GRID
+    return _merge_fragments(
+        _resolve_overlaps(notes),
+        _energy_breaks(rms, times, step_seconds, int(times.max() / step_seconds) + 1),
+    )
 
 
 def _tuning_offset(midi: np.ndarray) -> float:
@@ -119,16 +127,45 @@ def _tuning_offset(midi: np.ndarray) -> float:
     return float(np.angle(np.mean(np.exp(1j * angles))) / (2 * np.pi))
 
 
-def _pyin_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
+def _pitch_track(y: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+    """Tuned fractional MIDI per frame (NaN when unvoiced) and frame level."""
     f0, voiced, _ = librosa.pyin(y, fmin=FMIN, fmax=FMAX, sr=SR, frame_length=2048, hop_length=HOP)
-    rms = librosa.feature.rms(y=y, frame_length=1024, hop_length=HOP)[0]
+    rms = librosa.feature.rms(y=y, frame_length=512, hop_length=HOP)[0]
     frames = min(len(f0), len(rms))
     f0, voiced, rms = f0[:frames], voiced[:frames], rms[:frames]
     if not voiced.any():
-        return []
-
+        return None
     midi = librosa.hz_to_midi(np.where(voiced, f0, np.nan))
-    midi = midi - _tuning_offset(midi)
+    return midi - _tuning_offset(midi), rms
+
+
+def _hybrid_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
+    """Basic Pitch decides where notes are, pYIN decides how high they are. The model
+    only reports whole semitones, which is where detuned singers go wrong."""
+    notes = _basic_pitch_notes(y, bpm, latency_s)
+    track = _pitch_track(y)
+    if track is None:
+        return notes
+    midi, _ = track
+    seconds_per_beat = 60 / bpm
+    times = librosa.frames_to_time(np.arange(len(midi)), sr=SR, hop_length=HOP) - latency_s
+    tuned = []
+    for note in notes:
+        first = note.start * seconds_per_beat
+        mask = (times >= first) & (times < first + note.duration * seconds_per_beat)
+        sung = midi[mask]
+        sung = sung[~np.isnan(sung)]
+        near = sung[np.abs(sung - note.pitch) <= 1.5] if len(sung) else sung
+        tuned.append(replace(note, pitch=float(np.median(near))) if len(near) else note)
+    return tuned
+
+
+def _pyin_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
+    track = _pitch_track(y)
+    if track is None:
+        return []
+    midi, rms = track
+    frames = len(midi)
 
     step_seconds = 60 / bpm * GRID
     times = librosa.frames_to_time(np.arange(frames), sr=SR, hop_length=HOP) - latency_s
@@ -144,6 +181,7 @@ def _pyin_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
                 pitch_per_step[step] = float(np.nanmedian(midi[mask]))
 
     peak = float(energy_per_step.max()) or 1.0
+    breaks = _energy_breaks(rms, times, step_seconds, steps)
     notes: list[RawNote] = []
     current: list[int] = []
 
@@ -162,23 +200,40 @@ def _pyin_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
         if current:
             centre = float(np.median(pitch_per_step[current]))
             moved = np.isnan(value) or abs(value - centre) > SAME_NOTE_SEMITONES
-            reattack = (
-                energy_per_step[step] > 1.35 * energy_per_step[step - 1]
-                and energy_per_step[step - 1] < 0.65 * energy_per_step[current].max()
-            )
-            if moved or reattack:
+            if moved or breaks[step]:
                 close(step)
         if not np.isnan(value):
             current.append(step)
     if current:
         close(steps)
-    return _merge_fragments(notes)
+    return _merge_fragments(notes, breaks)
 
 
-def _merge_fragments(notes: list[RawNote]) -> list[RawNote]:
+def _energy_breaks(
+    rms: np.ndarray, times: np.ndarray, step_seconds: float, steps: int
+) -> np.ndarray:
+    """True at a grid line where the voice dips and comes back: a re-sung note.
+
+    Vibrato bends pitch but barely moves level, so this tells repeats from wobble.
+    """
+    breaks = np.zeros(steps + 1, dtype=bool)
+    for step in range(1, steps):
+        line = step * step_seconds
+        near = rms[np.abs(times - line) <= step_seconds / 2]
+        around = rms[np.abs(times - line) <= step_seconds * 1.5]
+        if len(near) and len(around):
+            breaks[step] = float(near.min()) < DIP_RATIO * float(np.median(around))
+    return breaks
+
+
+def _merge_fragments(notes: list[RawNote], breaks: np.ndarray) -> list[RawNote]:
     """Joins what is really one sung note: touching same-pitch pieces, and one-step scoops."""
     merged: list[RawNote] = []
     for note in notes:
+        step = int(round(note.start / GRID))
+        if merged and step < len(breaks) and breaks[step]:
+            merged.append(note)
+            continue
         last = merged[-1] if merged else None
         touching = last is not None and last.start + last.duration >= note.start
         close_pitch = last is not None and abs(last.pitch - note.pitch) <= 2
@@ -213,7 +268,7 @@ def transcribe_melody(
     bpm: float,
     key: Key | None = None,
     bars: int | None = None,
-    engine: str = "pyin",
+    engine: str = "hybrid",
     latency_ms: float = 0.0,
 ) -> Transcription:
     warnings: list[str] = []
@@ -229,6 +284,8 @@ def transcribe_melody(
         raw = _basic_pitch_notes(y, bpm, latency_s)
     elif engine == "pyin":
         raw = _pyin_notes(y, bpm, latency_s)
+    elif engine == "hybrid":
+        raw = _hybrid_notes(y, bpm, latency_s)
     else:
         raise ValueError(f"unknown engine: {engine}")
     if not raw:
