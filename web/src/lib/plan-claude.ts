@@ -103,7 +103,16 @@ export function describeLoop(loop: Loop): string {
 interface ParsedReply {
   stop_reason?: string | null;
   parsed_output?: unknown;
-  content?: { type: string; name?: string; input?: { query?: string } }[];
+  content?: ReplyBlock[];
+}
+
+interface ReplyBlock {
+  type: string;
+  id?: string;
+  name?: string;
+  input?: { query?: string };
+  tool_use_id?: string;
+  content?: unknown;
 }
 
 interface StreamEvent {
@@ -140,23 +149,33 @@ function progress(ops: unknown[]): number {
   }, 0);
 }
 
-function searchesIn(reply: ParsedReply): string[] {
-  return (reply.content ?? [])
-    .filter((block) => block.type === "server_tool_use" && block.name === "web_search")
-    .flatMap((block) => (block.input?.query ? [block.input.query] : []));
+/** Which searches returned results, read from the results themselves and not from Claude's words. */
+function searchesIn(reply: ParsedReply): { found: string[]; failed: string[] } {
+  const blocks = reply.content ?? [];
+  const found: string[] = [];
+  const failed: string[] = [];
+  for (const block of blocks) {
+    if (block.type !== "server_tool_use" || block.name !== "web_search") continue;
+    const result = blocks.find((other) => other.type === "web_search_tool_result" && other.tool_use_id === block.id);
+    const query = block.input?.query ?? "";
+    if (Array.isArray(result?.content) && result.content.length > 0) found.push(query);
+    else failed.push((result?.content as { error_code?: string } | undefined)?.error_code ?? "no_results");
+  }
+  return { found, failed };
 }
 
 export async function planWithClaude(
   loop: Loop,
   instruction: string,
   options: PlanOptions = {},
-): Promise<EditPlan & { searches: string[] }> {
+): Promise<EditPlan & { searches: string[]; searchFailures: string[] }> {
   const { client = new Anthropic() as unknown as PlanClient, rejection, onOps, onSearch } = options;
   const retry = rejection ? `\n\nYour last plan was rejected: ${rejection} Send a corrected plan.` : "";
   const messages: { role: string; content: unknown }[] = [
     { role: "user", content: `${describeLoop(loop)}\n\nRequest: ${instruction}${retry}` },
   ];
   const searches: string[] = [];
+  const searchFailures: string[] = [];
 
   for (let turn = 0; turn <= MAX_CONTINUES; turn += 1) {
     const params = {
@@ -165,7 +184,9 @@ export async function planWithClaude(
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: EFFORT, format: betaZodOutputFormat(EditPlanSchema) },
-      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: MAX_SEARCHES }],
+      // Results come straight to Claude. The default routes them through code Claude writes on the
+      // spot, and at low effort a failed snippet reads as a failed search.
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: MAX_SEARCHES, allowed_callers: ["direct"] }],
       system: SYSTEM,
       messages,
     };
@@ -184,7 +205,9 @@ export async function planWithClaude(
       if (event.type === "content_block_start" && event.content_block?.name === "web_search") onSearch?.();
     });
     const reply = await stream.finalMessage();
-    searches.push(...searchesIn(reply));
+    const { found, failed } = searchesIn(reply);
+    searches.push(...found);
+    searchFailures.push(...failed);
     if (reply.stop_reason === "pause_turn") {
       messages.push({ role: "assistant", content: reply.content });
       continue;
@@ -193,7 +216,7 @@ export async function planWithClaude(
     if (reply.stop_reason === "max_tokens") throw new PlanFailed("That edit was too long. Try a smaller request.");
     const plan = EditPlanSchema.safeParse(reply.parsed_output);
     if (!plan.success) throw new PlanFailed("Claude returned an edit we could not read. Try again.");
-    return { ...plan.data, searches };
+    return { ...plan.data, searches, searchFailures };
   }
   throw new PlanFailed("Claude's research took too long. Try a narrower request.");
 }

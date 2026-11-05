@@ -34,6 +34,11 @@ function sequenceClient(replies: (object & { chunks?: string[] })[]): PlanClient
 
 const fakeClient = (reply: object) => sequenceClient([reply, reply]);
 
+const searchBlocks = (query: string, content: unknown) => [
+  { type: "server_tool_use", id: "s1", name: "web_search", input: { query } },
+  { type: "web_search_tool_result", tool_use_id: "s1", content },
+];
+
 const answer = (ops: object[], explanation = "ok") => ({ stop_reason: "end_turn", parsed_output: { ops, explanation } });
 
 describe("Claude planner", () => {
@@ -110,16 +115,34 @@ describe("Claude planner", () => {
   it("offers Claude web search and reports what it looked up", async () => {
     const reply = {
       ...answer([{ op: "set_tempo", bpm: 120 }]),
-      content: [{ type: "server_tool_use", name: "web_search", input: { query: "afrobeats groove" } }],
+      content: searchBlocks("bossa nova groove", [{ type: "web_search_result" }]),
     };
     const client = sequenceClient([reply]);
-    const result = await editLoop(melodyLoop(), "make it afrobeats", { client });
-    expect(result.searches).toEqual(["afrobeats groove"]);
+    const result = await editLoop(melodyLoop(), "make it bossa nova", { client });
+    expect(result.searches).toEqual(["bossa nova groove"]);
+    expect(result.searchFailures).toEqual([]);
     expect(JSON.stringify(client.calls[0])).toContain("web_search_20260209");
   });
 
+  it("asks for results directly, because code-filtered results made searches fail", async () => {
+    const client = sequenceClient([answer([])]);
+    await editLoop(melodyLoop(), "faster", { client });
+    const { tools } = client.calls[0] as { tools: { allowed_callers: string[] }[] };
+    expect(tools[0].allowed_callers).toEqual(["direct"]);
+  });
+
+  it("reports a failed search from the result, not from Claude's words", async () => {
+    const reply = {
+      ...answer([{ op: "set_tempo", bpm: 120 }]),
+      content: searchBlocks("jazz rap", { type: "web_search_tool_result_error", error_code: "too_many_requests" }),
+    };
+    const result = await editLoop(melodyLoop(), "make it jazz rap", { client: sequenceClient([reply]) });
+    expect(result.searches).toEqual([]);
+    expect(result.searchFailures).toEqual(["too_many_requests"]);
+  });
+
   it("continues a turn the server paused during a search", async () => {
-    const paused = { stop_reason: "pause_turn", content: [{ type: "server_tool_use", name: "web_search", input: { query: "bossa nova" } }] };
+    const paused = { stop_reason: "pause_turn", content: searchBlocks("bossa nova", [{ type: "web_search_result" }]) };
     const client = sequenceClient([paused, answer([{ op: "set_tempo", bpm: 120 }])]);
     const result = await editLoop(melodyLoop(), "bossa", { client });
     expect(client.calls).toHaveLength(2);

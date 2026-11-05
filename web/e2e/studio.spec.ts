@@ -15,9 +15,9 @@ async function fakeClaude(page: Page, plans: Record<string, Plan>) {
     const { loop, instruction } = route.request().postDataJSON();
     const match = Object.entries(plans).find(([text]) => instruction.toLowerCase().includes(text.toLowerCase()));
     const reply = (event: object) => route.fulfill({ contentType: "application/x-ndjson", body: `${JSON.stringify(event)}\n` });
-    if (!match) return reply({ type: "done", loop, ops: [], searches: [], explanation: "That is outside what I can do to a loop." });
+    if (!match) return reply({ type: "done", loop, ops: [], searches: [], searchFailures: [], explanation: "That is outside what I can do to a loop." });
     try {
-      return reply({ type: "done", ...applyPlan(loop, match[1].ops), explanation: match[1].explanation, searches: [] });
+      return reply({ type: "done", ...applyPlan(loop, match[1].ops), explanation: match[1].explanation, searches: [], searchFailures: [] });
     } catch (error) {
       return reply({ type: "error", error: (error as Error).message });
     }
@@ -164,7 +164,7 @@ test("waiting on Claude shows the sequencer at the loop's tempo", async ({ page 
     if (route.request().method() === "GET") return route.fulfill({ json: { ready: true } });
     const { loop } = route.request().postDataJSON();
     await new Promise((resolve) => setTimeout(resolve, 900));
-    return route.fulfill({ contentType: "application/x-ndjson", body: `${JSON.stringify({ type: "done", loop, ops: [], searches: [], explanation: "Done." })}\n` });
+    return route.fulfill({ contentType: "application/x-ndjson", body: `${JSON.stringify({ type: "done", loop, ops: [], searches: [], searchFailures: [], explanation: "Done." })}\n` });
   });
   await page.goto("/");
   await sampleButton(page, "melody").click();
@@ -217,7 +217,7 @@ test("notes land while Claude writes, and its reply appears when it finishes", a
     const ops = [{ op: "write_notes" as const, layer: "horns", notes }];
     const events = [
       { type: "partial", ops: [{ op: "write_notes", layer: "horns", notes: notes.slice(0, 2) }] },
-      { type: "done", ...applyPlan(loop, ops), explanation: "Horns answer in the gaps.", searches: ["big band horn stabs"] },
+      { type: "done", ...applyPlan(loop, ops), explanation: "Horns answer in the gaps.", searches: ["big band horn stabs"], searchFailures: [] },
     ];
     return route.fulfill({ contentType: "application/x-ndjson", body: events.map((e) => JSON.stringify(e)).join("\n") + "\n" });
   });

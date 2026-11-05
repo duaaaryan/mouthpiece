@@ -10,6 +10,7 @@ export interface Reply {
   text: string;
   ops: string[];
   searches: string[];
+  searchFailures: string[];
   failed: boolean;
 }
 
@@ -50,6 +51,9 @@ export function ClaudeReply({ reply, canUndo, onUndo, onClose }: Props) {
       <p>{reply.text}</p>
       {reply.searches.length > 0 && (
         <p className="reply-searched">Searched the web for {reply.searches.join(", ")}</p>
+      )}
+      {reply.searchFailures.length > 0 && (
+        <p className="reply-searched">Web search failed: {reply.searchFailures.join(", ")}</p>
       )}
       {(reply.ops.length > 0 || canUndo) && (
         <footer>

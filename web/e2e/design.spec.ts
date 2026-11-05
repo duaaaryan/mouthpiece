@@ -8,7 +8,7 @@ async function fakeClaude(page: Page) {
   await page.route("**/api/edit", async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { ready: true } });
     const { loop } = route.request().postDataJSON();
-    const event = { type: "done", ...applyPlan(loop, [{ op: "add_chords", degrees: [0, 3] }]), explanation: "Am, then a lift to Dm.", searches: [] };
+    const event = { type: "done", ...applyPlan(loop, [{ op: "add_chords", degrees: [0, 3] }]), explanation: "Am, then a lift to Dm.", searches: [], searchFailures: [] };
     route.fulfill({ contentType: "application/x-ndjson", body: `${JSON.stringify(event)}\n` });
   });
 }

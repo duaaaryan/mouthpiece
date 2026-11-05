@@ -7,6 +7,7 @@ export interface EditResult {
   ops: EditOp[];
   explanation: string;
   searches: string[];
+  searchFailures: string[];
 }
 
 export function aiReady(env: Record<string, string | undefined> = process.env): boolean {
@@ -28,11 +29,16 @@ export async function editLoop(loop: Loop, instruction: string, options: EditOpt
   const { client, onOps, onRetry, onSearch } = options;
   const plan = await planWithClaude(loop, instruction, { client, onOps, onSearch });
   try {
-    return { ...applyPlan(loop, plan.ops), explanation: plan.explanation, searches: plan.searches };
+    return { ...applyPlan(loop, plan.ops), explanation: plan.explanation, searches: plan.searches, searchFailures: plan.searchFailures };
   } catch (error) {
     if (!(error instanceof EditRejected)) throw error;
     onRetry?.();
     const retry = await planWithClaude(loop, instruction, { client, onOps, onSearch, rejection: error.message });
-    return { ...applyPlan(loop, retry.ops), explanation: retry.explanation, searches: [...plan.searches, ...retry.searches] };
+    return {
+      ...applyPlan(loop, retry.ops),
+      explanation: retry.explanation,
+      searches: [...plan.searches, ...retry.searches],
+      searchFailures: [...plan.searchFailures, ...retry.searchFailures],
+    };
   }
 }

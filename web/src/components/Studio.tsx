@@ -50,7 +50,7 @@ type EditEvent =
   | { type: "partial"; ops: unknown[] }
   | { type: "retry" }
   | { type: "search" }
-  | { type: "done"; loop: Loop; ops: { op: string }[]; explanation: string; searches: string[] }
+  | { type: "done"; loop: Loop; ops: { op: string }[]; explanation: string; searches: string[]; searchFailures: string[] }
   | { type: "error"; error: string };
 
 function tallied(names: string[]): string[] {
@@ -232,9 +232,9 @@ export function Studio() {
     }
   };
 
-  const showReply = (text: string, ops: string[], failed: boolean, searches: string[] = []) => {
+  const showReply = (text: string, ops: string[], failed: boolean, searches: string[] = [], searchFailures: string[] = []) => {
     replyId.current += 1;
-    setReply({ id: replyId.current, text, ops, searches, failed });
+    setReply({ id: replyId.current, text, ops, searches, searchFailures, failed });
   };
 
   const onEditEvent = (event: EditEvent) => {
@@ -253,7 +253,7 @@ export function Studio() {
         change(event.loop);
         setPrompt("");
       }
-      showReply(event.explanation, tallied(event.ops.map((op) => op.op.replace(/_/g, " "))), event.ops.length === 0, event.searches);
+      showReply(event.explanation, tallied(event.ops.map((op) => op.op.replace(/_/g, " "))), event.ops.length === 0, event.searches, event.searchFailures);
     }
   };
 
