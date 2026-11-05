@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findLayer, musicalViolations, type Loop } from "@/lib/loop";
+import { findLayer, MAX_TRACKS, musicalViolations, type Loop } from "@/lib/loop";
 import { applyOp, applyPlan, EditRejected, type EditOp } from "@/lib/ops";
 import { melodyLoop } from "./fixtures";
 
@@ -43,7 +43,7 @@ describe("edit operations", () => {
 
   it("repeats a chord progression to fill the loop", () => {
     const loop = run({ ...melodyLoop(), bars: 4 }, { op: "add_chords", degrees: [0, 5] });
-    expect(findLayer(loop, "chords")!.notes).toHaveLength(12);
+    expect(findLayer(loop, "chords")!.notes).toHaveLength(16);
     expect(musicalViolations(loop)).toEqual([]);
   });
 
@@ -64,6 +64,44 @@ describe("edit operations", () => {
   it("ignores an octave shift on a track that does not exist", () => {
     const start = melodyLoop();
     expect(run(start, { op: "shift_octave", layer: "bass", octaves: 1 }).layers).toEqual(start.layers);
+  });
+
+  describe("extra tracks", () => {
+    const note = { pitch: 76, start: 0, duration: 1, velocity: 0.8 };
+
+    it("lets Claude add a named track", () => {
+      const loop = run(melodyLoop(), { op: "set_instrument", layer: "French Horns", instrument: "french horn" }, { op: "write_notes", layer: "french-horns", notes: [note] });
+      const horns = findLayer(loop, "french-horns")!;
+      expect(horns).toMatchObject({ kind: "part", name: "French Horns", instrument: "french horn" });
+      expect(horns.notes).toHaveLength(1);
+    });
+
+    it("keeps several extra tracks apart, in key and between the main ones", () => {
+      const loop = run(
+        melodyLoop(),
+        { op: "write_notes", layer: "drums", notes: [{ ...note, pitch: 36 }] },
+        { op: "write_notes", layer: "horns", notes: [note] },
+        { op: "write_notes", layer: "strings", notes: [{ ...note, pitch: 77 }] },
+      );
+      expect(loop.layers.map((l) => l.id)).toEqual(["melody", "horns", "strings", "drums"]);
+      expect(musicalViolations(loop)).toEqual([]);
+    });
+
+    it("stops at the track limit", () => {
+      let loop = melodyLoop();
+      for (let i = 1; i < MAX_TRACKS; i += 1) loop = run(loop, { op: "write_notes", layer: `part ${i}`, notes: [note] });
+      expect(loop.layers).toHaveLength(MAX_TRACKS);
+      expect(() => applyOp(loop, { op: "write_notes", layer: "one more", notes: [note] })).toThrow(/at most/);
+    });
+
+    it("rejects a name with nothing usable in it", () => {
+      expect(() => applyOp(melodyLoop(), { op: "write_notes", layer: "!!!", notes: [note] })).toThrow(/track name/);
+    });
+
+    it("does not treat drum notes as pitches to shift", () => {
+      const start = run(melodyLoop(), { op: "write_notes", layer: "drums", notes: [{ ...note, pitch: 36 }] });
+      expect(run(start, { op: "shift_octave", layer: "drums", octaves: 1 }).layers).toEqual(start.layers);
+    });
   });
 
   describe("write_notes", () => {
@@ -93,7 +131,7 @@ describe("edit operations", () => {
     it.each<[string, EditOp, RegExp]>([
       ["a fractional pitch", { op: "write_notes", layer: "improv", notes: [note(69.5, 0)] }, /invalid value/],
       ["an unplayable pitch", { op: "write_notes", layer: "improv", notes: [note(127, 0)] }, /playable range/],
-      ["an unknown drum", { op: "write_notes", layer: "drums", notes: [note(49, 0)] }, /kick, snare or hat/],
+      ["an unknown drum", { op: "write_notes", layer: "drums", notes: [note(60, 0)] }, /not in the drum kit/],
       ["too many notes", { op: "write_notes", layer: "improv", notes: Array.from({ length: 300 }, (_, i) => note(69, i)) }, /limit/],
     ])("rejects %s", (_, op, message) => {
       expect(() => applyOp(melodyLoop(), op)).toThrow(message);

@@ -1,21 +1,21 @@
 import { z } from "zod";
 import { chordNotes } from "./chords";
 import {
+  DRUM_PITCHES,
   findLayer,
   GRID,
-  HAT,
   INSTRUMENTS,
-  KICK,
-  LAYER_KINDS,
   LoopSchema,
+  MAX_TRACKS,
   MODES,
   musicalViolations,
   scaleClasses,
   scaleSteps,
-  SNARE,
   STYLES,
   TONICS,
   totalBeats,
+  trackId,
+  trackKind,
   withLayer,
   type Key,
   type Layer,
@@ -25,7 +25,6 @@ import {
 } from "./loop";
 import { STYLE_INSTRUMENTS } from "./styles";
 
-const Pitched = z.enum(["melody", "improv", "bass", "chords"]);
 const MAX_NOTES = 256;
 
 // Claude composes through these. Ranges are checked in applyOp so a bad value can be named.
@@ -34,14 +33,14 @@ export const EditOpSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("set_feel"), feel: z.enum(["half", "double"]) }),
   z.strictObject({ op: z.literal("change_mode"), mode: z.enum(MODES) }),
   z.strictObject({ op: z.literal("transpose"), semitones: z.number() }),
-  z.strictObject({ op: z.literal("shift_octave"), layer: Pitched, octaves: z.number() }),
-  z.strictObject({ op: z.literal("set_instrument"), layer: z.enum(LAYER_KINDS), instrument: z.string() }),
+  z.strictObject({ op: z.literal("shift_octave"), layer: z.string(), octaves: z.number() }),
+  z.strictObject({ op: z.literal("set_instrument"), layer: z.string(), instrument: z.string() }),
   z.strictObject({ op: z.literal("set_style"), style: z.enum(STYLES) }),
   z.strictObject({ op: z.literal("set_dynamics"), factor: z.number() }),
   z.strictObject({ op: z.literal("add_chords"), degrees: z.array(z.number()) }),
   z.strictObject({
     op: z.literal("write_notes"),
-    layer: z.enum(LAYER_KINDS),
+    layer: z.string(),
     notes: z.array(
       z.strictObject({
         pitch: z.number(),
@@ -141,8 +140,8 @@ function fitNotes(loop: Loop, kind: LayerKind, drafts: Note[]): Note[] {
       throw new EditRejected("That edit wrote a note with an invalid value.");
     }
     if (pitch < 12 || pitch > 115) throw new EditRejected(`Pitch ${pitch} is outside the playable range.`);
-    if (kind === "drums" && ![KICK, SNARE, HAT].includes(pitch)) {
-      throw new EditRejected(`Pitch ${pitch} is not a kick, snare or hat.`);
+    if (kind === "drums" && !DRUM_PITCHES.includes(pitch)) {
+      throw new EditRejected(`Pitch ${pitch} is not in the drum kit. Use ${DRUM_PITCHES.join(", ")}.`);
     }
     const at = toGrid(start);
     if (at < 0 || at >= end) continue;
@@ -157,6 +156,16 @@ function fitNotes(loop: Loop, kind: LayerKind, drafts: Note[]): Note[] {
     seen.add(id);
   }
   return notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+}
+
+/** Resolves a track named in an edit, and checks there is room if it would be new. */
+function target(loop: Loop, ref: string): string {
+  const id = trackId(ref);
+  if (!id) throw new EditRejected(`"${ref}" is not a usable track name.`);
+  if (!findLayer(loop, id) && loop.layers.length >= MAX_TRACKS) {
+    throw new EditRejected(`A loop holds ${MAX_TRACKS} tracks at most. Reuse or clear one.`);
+  }
+  return id;
 }
 
 function needInteger(value: number, low: number, high: number, label: string): void {
@@ -182,17 +191,20 @@ export function applyOp(loop: Loop, op: EditOp): Loop {
       return transpose(loop, op.semitones);
     case "shift_octave": {
       needInteger(op.octaves, -2, 2, "Octave shift");
-      const layer = findLayer(loop, op.layer);
-      if (!layer) return loop;
+      const id = trackId(op.layer);
+      const layer = findLayer(loop, id);
+      if (!layer || layer.kind === "drums") return loop;
       const notes = layer.notes.map((n) => ({ ...n, pitch: n.pitch + 12 * op.octaves }));
-      return withLayer(loop, op.layer, notes);
+      return withLayer(loop, id, notes);
     }
     case "set_instrument": {
-      if (!INSTRUMENTS[op.layer].includes(op.instrument)) {
+      const id = target(loop, op.layer);
+      if (!INSTRUMENTS[trackKind(id)].includes(op.instrument)) {
         throw new EditRejected(`${op.instrument} is not an instrument for ${op.layer}.`);
       }
       // Claude may pick a sound before writing the part, so this can come first.
-      return withLayer(loop, op.layer, findLayer(loop, op.layer)?.notes ?? [], op.instrument);
+      const existing = findLayer(loop, id);
+      return withLayer(loop, id, existing?.notes ?? [], op.instrument, existing ? undefined : op.layer);
     }
     case "set_style":
       return setStyle(loop, op.style);
@@ -212,8 +224,11 @@ export function applyOp(loop: Loop, op: EditOp): Loop {
       op.degrees.forEach((degree) => needInteger(degree, 0, 6, "Chord degree"));
       return withLayer(loop, "chords", chordNotes(loop.key, op.degrees, loop.bars));
     }
-    case "write_notes":
-      return withLayer(loop, op.layer, fitNotes(loop, op.layer, op.notes));
+    case "write_notes": {
+      const id = target(loop, op.layer);
+      const name = findLayer(loop, id) ? undefined : op.layer;
+      return withLayer(loop, id, fitNotes(loop, trackKind(id), op.notes), undefined, name);
+    }
   }
 }
 

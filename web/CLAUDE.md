@@ -10,4 +10,7 @@ or nothing. Keep musical judgement in Claude's prompt in `lib/plan-claude.ts`, n
 no keyword rules, canned patterns or chord pickers.
 
 Do not edit `@tonejs/midi` workarounds in `lib/midi.ts` without checking exports with pretty_midi.
+`lib/instruments.json` is the single list of sounds. The player, MIDI export and Claude's prompt all
+read it, and `scripts/fetch_instruments.py` fills in each sound's measured `swell` and `sustained`.
+
 UI work follows `../DESIGN.md`, and `tests/design.test.ts` enforces it.

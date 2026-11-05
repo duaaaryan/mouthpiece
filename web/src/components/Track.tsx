@@ -2,11 +2,17 @@
 
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { nameChord } from "@/lib/chords";
+import catalogue from "@/lib/instruments.json";
 import {
   BEATS_PER_BAR,
+  CLAP,
+  CRASH,
   HAT,
+  HIGH_TOM,
   INSTRUMENTS,
   KICK,
+  LOW_TOM,
+  OPEN_HAT,
   pitchName,
   scaleClasses,
   SNARE,
@@ -17,8 +23,16 @@ import {
   type Note,
 } from "@/lib/loop";
 
-const NAMES: Record<LayerKind, string> = { melody: "Melody", improv: "Improv", chords: "Chords", bass: "Bass", drums: "Drums" };
-const DRUM_ROWS: [number, string][] = [[HAT, "Hat"], [SNARE, "Snare"], [KICK, "Kick"]];
+const NAMES: Record<LayerKind, string> = { melody: "Melody", improv: "Improv", part: "Track", chords: "Chords", bass: "Bass", drums: "Drums" };
+const DRUM_ROWS: [number, string][] = [
+  [CRASH, "Crash"], [OPEN_HAT, "Open"], [HAT, "Hat"], [CLAP, "Clap"],
+  [SNARE, "Snare"], [HIGH_TOM, "Hi tom"], [LOW_TOM, "Lo tom"], [KICK, "Kick"],
+];
+const LABELS: Record<string, { label: string; family: string }> = catalogue.sampled;
+
+function instrumentLabel(id: string): string {
+  return LABELS[id]?.label ?? `${id[0].toUpperCase()}${id.slice(1)}`;
+}
 
 function pitchRows(notes: Note[]): number[] {
   if (notes.length === 0) return Array.from({ length: 13 }, (_, i) => 72 - i);
@@ -148,6 +162,7 @@ function DrumLane({ layer, bars, onNotes }: Pick<PianoProps, "layer" | "bars" | 
 }
 
 interface TrackProps {
+  id: string;
   kind: LayerKind;
   layer?: Layer;
   bars: number;
@@ -160,27 +175,32 @@ interface TrackProps {
   onInstrument: (instrument: string) => void;
   onMute: () => void;
   onClear: () => void;
+  onRename?: (name: string) => void;
 }
 
 export function Track(props: TrackProps) {
-  const { kind, layer, bars, musicalKey, empty, overlay, disabled, onRecord, onNotes, onInstrument, onMute, onClear } = props;
+  const { id, kind, layer, bars, musicalKey, empty, overlay, disabled, onRecord, onNotes, onInstrument, onMute, onClear, onRename } = props;
   const notes = layer?.notes ?? [];
   const rows = pitchRows(notes);
-  const unit = kind === "drums" ? "hits" : "notes";
+  const hasNotes = notes.length > 0;
+  const title = layer?.name ?? NAMES[kind];
 
   return (
     <>
       <div className={`head head-${kind}`}>
         <div className="head-main">
           <div className="head-title">
-            <h2>{NAMES[kind]}</h2>
-            {layer && <span className="count">{notes.length} {unit}</span>}
+            {onRename ? (
+              <input id={`name-${id}`} className="track-name" aria-label="Track name" value={title} onChange={(event) => onRename(event.target.value)} />
+            ) : (
+              <h2>{title}</h2>
+            )}
           </div>
           <div className="head-controls">
             {onRecord && (
               <button
                 className="rec"
-                aria-label={layer ? `Record ${NAMES[kind]} again` : `Record ${NAMES[kind]}`}
+                aria-label={hasNotes ? `Record ${title} again` : `Record ${title}`}
                 title="Record a new take"
                 disabled={disabled}
                 onClick={onRecord}
@@ -188,7 +208,7 @@ export function Track(props: TrackProps) {
             )}
             <button
               className="tiny"
-              aria-label={`Mute ${NAMES[kind]}`}
+              aria-label={`Mute ${title}`}
               aria-pressed={layer?.muted ?? false}
               disabled={!layer}
               title="Mute"
@@ -197,26 +217,35 @@ export function Track(props: TrackProps) {
               M
             </button>
             {layer && (
-              <button className="tiny" aria-label={`Clear ${NAMES[kind]}`} title="Clear this track" onClick={onClear}>
+              <button className="tiny" aria-label={`Clear ${title}`} title="Clear this track" onClick={onClear}>
                 Clear
               </button>
             )}
           </div>
           {layer && INSTRUMENTS[kind].length > 1 && (
             <select
-              id={`instrument-${kind}`}
-              aria-label={`${NAMES[kind]} instrument`}
+              id={`instrument-${id}`}
+              aria-label={`${title} instrument`}
               value={layer.instrument}
               onChange={(event) => onInstrument(event.target.value)}
             >
-              {INSTRUMENTS[kind].map((name) => <option key={name}>{name}</option>)}
+              {kind === "drums"
+                ? INSTRUMENTS[kind].map((name) => <option key={name} value={name}>{instrumentLabel(name)}</option>)
+                : catalogue.families.map((family) => {
+                    const members = INSTRUMENTS[kind].filter((name) => LABELS[name].family === family);
+                    return members.length ? (
+                      <optgroup key={family} label={family}>
+                        {members.map((name) => <option key={name} value={name}>{instrumentLabel(name)}</option>)}
+                      </optgroup>
+                    ) : null;
+                  })}
             </select>
           )}
         </div>
         <div className="gutter" aria-hidden="true">
           {kind === "drums"
-            ? layer && DRUM_ROWS.map(([pitch, name]) => <span key={pitch} className="drum-label">{name}</span>)
-            : layer && rows.map((pitch, index) =>
+            ? hasNotes && DRUM_ROWS.map(([pitch, name]) => <span key={pitch} className="drum-label">{name}</span>)
+            : hasNotes && rows.map((pitch, index) =>
                 pitch % 12 === 0 ? (
                   <span key={pitch} className="octave" style={{ top: `${((index + 0.5) / rows.length) * 100}%` }}>
                     {pitchName(pitch)}
@@ -227,11 +256,11 @@ export function Track(props: TrackProps) {
       </div>
       <div
         className={`lane lane-${kind}`}
-        data-testid={`track-${kind}`}
+        data-testid={`track-${id}`}
         data-muted={layer?.muted ?? false}
         style={{ "--track-rows": rows.length } as CSSProperties}
       >
-        {layer ? (
+        {layer && hasNotes ? (
           kind === "drums" ? (
             <DrumLane layer={layer} bars={bars} onNotes={onNotes} />
           ) : (

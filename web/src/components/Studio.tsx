@@ -1,17 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Sequencer } from "./Sequencer";
 import { Track } from "./Track";
 import type { EditResult } from "@/lib/edit";
 import {
   emptyLoop,
   findLayer,
-  LAYER_KINDS,
+  MAX_TRACKS,
   MODES,
   musicalViolations,
   STEPS_PER_BAR,
   TONICS,
   totalBeats,
+  trackKind,
   withLayer,
   type LayerKind,
   type Loop,
@@ -26,6 +28,7 @@ import { transcribe } from "@/lib/transcribe";
 const PROMPTS: Record<LayerKind, { title: string; hint: string; sample?: string }> = {
   melody: { title: "Hum a melody", hint: "Any syllable works.", sample: "hum" },
   improv: { title: "Improvise", hint: "Claude plays a line that answers your melody." },
+  part: { title: "Empty track", hint: "Sing this part, or let Claude write it." },
   chords: { title: "Chords", hint: "Claude reads your melody and picks a progression." },
   bass: { title: "Sing a bassline", hint: "Sing it anywhere. It drops into bass range.", sample: "bass" },
   drums: { title: "Beatbox a beat", hint: "Boom for kick, ka for snare, ts for hat.", sample: "beatbox" },
@@ -34,12 +37,21 @@ const AI_ACTIONS: Partial<Record<LayerKind, { label: string; instruction: string
   improv: { label: "Improvise", instruction: "Improvise a line on the improv track that answers my melody." },
   chords: { label: "Add chords", instruction: "Add chords that fit my melody." },
 };
-const SUGGESTIONS = ["make it sadder", "write a walking bassline", "add a drum fill", "turn it into lo-fi", "half-time"];
+const SUGGESTIONS = ["choose the instruments for me", "make it sadder", "write a walking bassline", "add a tom fill and crash", "turn it into lo-fi"];
+const askForPart = (name: string, instrument: string) =>
+  `Write a part for the ${name} track on ${instrument} that fits the rest of the loop. Keep it on that track.`;
+const VARIATION = "Give me a new variation of this loop. Choose a different instrument for every track, and rewrite the backing parts to suit them.";
 const SAMPLE_BPM = 100;
 const SAMPLE_BARS = 2;
 
-type Busy = { kind: LayerKind; phase: "count" | "record" | "transcribe"; beat: number } | null;
+type Busy = { track: string; phase: "count" | "record" | "transcribe"; beat: number } | null;
 interface Result { text: string; ops?: string[]; failed?: boolean }
+
+function tallied(names: string[]): string[] {
+  const counts = new Map<string, number>();
+  names.forEach((name) => counts.set(name, (counts.get(name) ?? 0) + 1));
+  return [...counts].map(([name, count]) => (count > 1 ? `${name} x${count}` : name));
+}
 
 function octaveNote(octaves = 0): string {
   if (octaves === 0) return "";
@@ -52,11 +64,12 @@ export function Studio() {
   const [history, setHistory] = useState<Loop[]>([]);
   const [busy, setBusy] = useState<Busy>(null);
   const [playing, setPlaying] = useState(false);
+  const [loadingSounds, setLoadingSounds] = useState(false);
   const [click, setClick] = useState(true);
   const [detectKey, setDetectKey] = useState(true);
   const [result, setResult] = useState<Result | null>(null);
   const [prompt, setPrompt] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const [aiReady, setAiReady] = useState(true);
   const [saved, setSaved] = useState<Loop[]>([]);
   const player = useRef<Player | null>(null);
@@ -111,8 +124,15 @@ export function Studio() {
       player.current.stop();
       setPlaying(false);
     } else if (loop.layers.length) {
-      await player.current?.play(loop);
-      setPlaying(true);
+      setLoadingSounds(true);
+      try {
+        await player.current?.play(loop);
+        setPlaying(true);
+      } catch {
+        setResult({ text: "Could not load the instrument sounds. Reload the page and try again.", failed: true });
+      } finally {
+        setLoadingSounds(false);
+      }
     }
   }, [loop]);
 
@@ -133,33 +153,35 @@ export function Studio() {
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePlay, undo]);
 
-  const land = (kind: LayerKind, base: Loop, reply: Awaited<ReturnType<typeof transcribe>>) => {
+  const land = (track: string, base: Loop, reply: Awaited<ReturnType<typeof transcribe>>) => {
+    const kind = trackKind(track);
     change(withLayer(
       { ...base, key: kind !== "drums" && reply.key ? reply.key : base.key },
-      kind,
+      track,
       reply.notes,
     ));
     setResult(reply.warnings[0]
       ? { text: reply.warnings[0], failed: true }
-      : { text: `Added ${reply.notes.length} ${kind === "drums" ? "hits" : "notes"} to ${kind}.${octaveNote(reply.octaves_moved)}` });
+      : { text: `Added ${reply.notes.length} ${kind === "drums" ? "hits" : "notes"} to ${findLayer(base, track)?.name ?? kind}.${octaveNote(reply.octaves_moved)}` });
   };
 
   /** A first take can set the key. Once other pitched tracks exist, new takes must fit them. */
-  const keyForTake = (kind: LayerKind) =>
-    detectKey && !loop.layers.some((l) => l.kind !== "drums" && l.kind !== kind) ? null : loop.key;
+  const keyForTake = (track: string) =>
+    detectKey && !loop.layers.some((l) => l.kind !== "drums" && l.id !== track && l.notes.length > 0) ? null : loop.key;
 
-  const recordLayer = async (kind: LayerKind) => {
+  const recordLayer = async (track: string) => {
+    const kind = trackKind(track);
     setResult(null);
     player.current?.stop();
     setPlaying(false);
     try {
-      setBusy({ kind, phase: "count", beat: 0 });
+      setBusy({ track, phase: "count", beat: 0 });
       const take = await recordTake({
         bpm: loop.bpm,
         bars: loop.bars,
         click,
         onBeat: (phase, beat) => {
-          setBusy({ kind, phase, beat });
+          setBusy({ track, phase, beat });
           const head = playhead.current;
           if (phase === "record" && head) {
             head.style.opacity = "1";
@@ -170,9 +192,9 @@ export function Studio() {
           if (meter.current) meter.current.style.transform = `scaleX(${level})`;
         },
       });
-      setBusy({ kind, phase: "transcribe", beat: 0 });
-      land(kind, loop, await transcribe({
-        kind, audio: take.wav, bpm: loop.bpm, bars: loop.bars, key: keyForTake(kind), latencyMs: take.latencyMs,
+      setBusy({ track, phase: "transcribe", beat: 0 });
+      land(track, loop, await transcribe({
+        kind, audio: take.wav, bpm: loop.bpm, bars: loop.bars, key: keyForTake(track), latencyMs: take.latencyMs,
       }));
     } catch (error) {
       const denied = error instanceof DOMException && error.name === "NotAllowedError";
@@ -187,7 +209,7 @@ export function Studio() {
 
   const useSample = async (kind: LayerKind, sample: string) => {
     setResult(null);
-    setBusy({ kind, phase: "transcribe", beat: 0 });
+    setBusy({ track: kind, phase: "transcribe", beat: 0 });
     try {
       const audio = await (await fetch(`/samples/${sample}.wav`)).blob();
       const bars = loop.layers.length ? loop.bars : SAMPLE_BARS;
@@ -202,7 +224,7 @@ export function Studio() {
 
   const edit = async (instruction: string) => {
     if (!instruction.trim() || editing) return;
-    setEditing(true);
+    setEditing(instruction === VARIATION ? "a new variation" : instruction);
     try {
       const response = await fetch("/api/edit", {
         method: "POST",
@@ -221,15 +243,24 @@ export function Studio() {
       }
       setResult({
         text: reply.explanation,
-        ops: reply.ops.map((op) => op.op.replace(/_/g, " ")),
+        ops: tallied(reply.ops.map((op) => op.op.replace(/_/g, " "))),
         failed: reply.ops.length === 0,
       });
     } finally {
-      setEditing(false);
+      setEditing(null);
     }
   };
 
-  const setNotes = (kind: LayerKind, notes: Note[]) => change(withLayer(loop, kind, notes));
+  const setNotes = (track: string, notes: Note[]) => change(withLayer(loop, track, notes));
+
+  const addTrack = () => {
+    let number = 1;
+    while (findLayer(loop, `track-${number}`)) number += 1;
+    change(withLayer(loop, `track-${number}`, [], undefined, `Track ${number}`));
+  };
+
+  const rename = (track: string, name: string) =>
+    setLoop({ ...loop, layers: loop.layers.map((l) => (l.id === track ? { ...l, name } : l)) });
 
   const setBars = (bars: Loop["bars"]) => {
     const limit = bars * 4;
@@ -288,14 +319,20 @@ export function Studio() {
     [loop],
   );
   const steps = loop.bars * STEPS_PER_BAR;
+  const parts = loop.layers.filter((layer) => layer.kind === "part").map((layer) => layer.id);
+  const trackOrder = ["melody", "improv", ...parts, "chords", "bass", "drums"];
   const keyName = `${loop.key.tonic} ${loop.key.mode}`;
+  const working = editing ? `Claude is working on ${editing}` : loadingSounds ? "Loading instruments" : null;
 
-  const overlay = (kind: LayerKind) => {
-    if (busy?.kind !== kind) return null;
+  const overlay = (track: string) => {
+    if (busy?.track !== track) return null;
     return (
       <div className="take" data-phase={busy.phase} role="status">
         {busy.phase === "transcribe" ? (
-          <span className="take-label">Transcribing take</span>
+          <>
+            <Sequencer bpm={loop.bpm} />
+            <span className="take-label">Finding the notes</span>
+          </>
         ) : (
           <>
             <span className="take-count">{busy.phase === "count" ? 4 - busy.beat : `${Math.floor(busy.beat / 4) + 1}.${(busy.beat % 4) + 1}`}</span>
@@ -307,18 +344,24 @@ export function Studio() {
     );
   };
 
-  const emptyLane = (kind: LayerKind) => {
+  const emptyLane = (track: string) => {
+    const kind = trackKind(track);
     const { title, hint, sample } = PROMPTS[kind];
     const action = AI_ACTIONS[kind];
+    const layer = findLayer(loop, track);
     return (
       <div className="empty">
         <div className="empty-text"><strong>{title}</strong><span>{hint}</span></div>
         {action ? (
-          <button className="plain" disabled={busy !== null || editing} onClick={() => edit(action.instruction)}>{editing ? "Thinking" : action.label}</button>
+          <button className="plain" disabled={busy !== null || editing !== null} onClick={() => edit(action.instruction)}>{action.label}</button>
         ) : (
           <>
-            <button className="plain" disabled={busy !== null} onClick={() => recordLayer(kind)}>Record</button>
-            <button className="plain" disabled={busy !== null} onClick={() => useSample(kind, sample as string)}>Use sample take</button>
+            <button className="plain" disabled={busy !== null} onClick={() => recordLayer(track)}>Record</button>
+            {sample ? (
+              <button className="plain" disabled={busy !== null} onClick={() => useSample(kind, sample)}>Use sample take</button>
+            ) : (
+              <button className="plain" disabled={busy !== null || editing !== null} onClick={() => edit(askForPart(layer?.name ?? track, layer?.instrument ?? "piano"))}>Ask Claude</button>
+            )}
           </>
         )}
       </div>
@@ -331,7 +374,7 @@ export function Studio() {
         <h1 className="wordmark">mouthpiece</h1>
         <input id="loop-name" className="loop-name" aria-label="Loop name" value={loop.name} onChange={(e) => setLoop({ ...loop, name: e.target.value })} />
         <div className="transport">
-          <button className="play" onClick={togglePlay} disabled={!loop.layers.length} aria-pressed={playing}>
+          <button className="play" onClick={togglePlay} disabled={!loop.layers.length || loadingSounds} aria-pressed={playing}>
             <i className={playing ? "glyph-stop" : "glyph-play"} aria-hidden="true" />
             {playing ? "Stop" : "Play"}
           </button>
@@ -378,34 +421,44 @@ export function Studio() {
       </header>
 
       <section className="timeline" aria-label="Loop">
-        <div className="tracks" style={{ "--steps": steps, "--bars": loop.bars } as CSSProperties}>
+        <div className="tracks" style={{ "--steps": steps, "--bars": loop.bars, "--middle": trackOrder.length - 2 } as CSSProperties}>
           <div className="ruler-corner" />
           <div className="ruler" aria-hidden="true">
             {Array.from({ length: loop.bars }, (_, bar) => (
               <span key={bar} style={{ left: `${(bar / loop.bars) * 100}%` }}>{bar + 1}</span>
             ))}
           </div>
-          {LAYER_KINDS.map((kind) => {
-            const layer = findLayer(loop, kind);
+          {trackOrder.map((id) => {
+            const kind = trackKind(id);
+            const layer = findLayer(loop, id);
             return (
               <Track
-                key={kind}
+                key={id}
+                id={id}
                 kind={kind}
                 layer={layer}
                 bars={loop.bars}
                 musicalKey={loop.key}
                 disabled={busy !== null}
-                empty={emptyLane(kind)}
-                overlay={overlay(kind)}
-                onRecord={AI_ACTIONS[kind] ? undefined : () => recordLayer(kind)}
-                onNotes={(notes) => setNotes(kind, notes)}
-                onInstrument={(instrument) => layer && change(withLayer(loop, kind, layer.notes, instrument))}
-                onMute={() => change({ ...loop, layers: loop.layers.map((l) => (l.kind === kind ? { ...l, muted: !l.muted } : l)) })}
-                onClear={() => change({ ...loop, layers: loop.layers.filter((l) => l.kind !== kind) })}
+                empty={emptyLane(id)}
+                overlay={overlay(id)}
+                onRecord={AI_ACTIONS[kind] ? undefined : () => recordLayer(id)}
+                onNotes={(notes) => setNotes(id, notes)}
+                onInstrument={(instrument) => layer && change(withLayer(loop, id, layer.notes, instrument))}
+                onMute={() => change({ ...loop, layers: loop.layers.map((l) => (l.id === id ? { ...l, muted: !l.muted } : l)) })}
+                onClear={() => change({ ...loop, layers: loop.layers.filter((l) => l.id !== id) })}
+                onRename={kind === "part" ? (name) => rename(id, name) : undefined}
               />
             );
           })}
-          <div className="playhead-rail" aria-hidden="true"><div className="playhead" ref={playhead} /></div>
+          <div className="add-track">
+            <button className="plain" onClick={addTrack} disabled={loop.layers.length >= MAX_TRACKS}>Add track</button>
+          </div>
+          <div className="add-track-lane" />
+          <div className="playhead-rail" aria-hidden="true">
+            <div className="playhead" ref={playhead} />
+            {editing && <div className="listening" style={{ "--loop": `${(60 / loop.bpm) * loop.bars * 4}s` } as CSSProperties} />}
+          </div>
         </div>
       </section>
 
@@ -418,10 +471,17 @@ export function Studio() {
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
-          <button className="plain" disabled={editing || !prompt.trim()}>{editing ? "Thinking" : "Apply"}</button>
+          <button className="plain" disabled={editing !== null || !prompt.trim()}>Apply</button>
+          <button className="plain" type="button" disabled={editing !== null || !hasNotes} onClick={() => edit(VARIATION)}>New variation</button>
         </form>
         <div className="dock-line">
-          <p className="result" data-testid="result" data-failed={result?.failed ?? false} role="status">
+          {working && (
+            <p className="working" data-testid="working" role="status">
+              <Sequencer bpm={loop.bpm} />
+              <span>{working}</span>
+            </p>
+          )}
+          <p className="result" data-testid="result" data-failed={result?.failed ?? false} role="status" hidden={working !== null}>
             {result ? (
               <>
                 {result.text}
@@ -430,10 +490,10 @@ export function Studio() {
             ) : null}
           </p>
           {offKey > 0 && <span className="warning" data-testid="key-warning">{offKey} outside {keyName}</span>}
-          {!result && (
+          {!result && !working && (
             <div className="suggestions">
               {SUGGESTIONS.map((text) => (
-                <button key={text} className="link" disabled={editing} onClick={() => edit(text)}>{text}</button>
+                <button key={text} className="link" disabled={editing !== null} onClick={() => edit(text)}>{text}</button>
               ))}
             </div>
           )}

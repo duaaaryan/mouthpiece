@@ -9,10 +9,10 @@ MIDI export,Multi-track .mid with tempo and key. Worked around a key signature b
 Edit validator,"All-or-nothing edits. Notes land in key and on the grid. Fuzzed with 2,000 junk plans.",Done,High,Aaryan Dua
 Design standard and checks,"DESIGN.md, CSS lint, and WCAG 2.2 AA checks in both themes.",Done,Medium,Aaryan Dua
 make check and setup docs,"One command for lint, tests and browser suite. CLAUDE.md for each part.",Done,Medium,Aaryan Dua
-Fix humming accuracy on real voices,Real takes transcribe badly despite good synthetic scores. Replay kept takes and fix what they show.,In Progress,High,Aaryan Dua
-Turn on live Claude edits,Code path is unit tested against a fake client only. Add an API key and test the real model.,In Progress,High,Aaryan Dua
+Fix humming accuracy on real voices,"Four real takes exposed four bugs, now fixed. Needs more voices and a fresh listen.",In Progress,High,Aaryan Dua
+Turn on live Claude edits,Live Claude now writes notes and improvises in the app.,Done,High,Aaryan Dua
 Tune Claude's improvisation,Judge improvised lines by ear on real loops and improve the prompt.,In Progress,High,
-Run the 40-prompt edit eval,Target: 95% of edits in key and on beat. Script is ready and needs an API key.,To Do,High,
+Run the 40-prompt edit eval,40 of 40 in key and on beat on Sonnet at low effort. Rerun on Opus to confirm.,Done,High,Aaryan Dua
 Record 30 real hums with known answers,"The melody metric needs people, not synthetic audio. Include untrained singers.",To Do,High,
 Test beatbox on real voices,The classifier has only seen synthetic hits. Target: 80% of hits correct.,To Do,High,
 Free-tempo recording,Hum without a click and detect tempo from the take. Takes 12% off the click still score about 0.5.,To Do,High,
@@ -24,5 +24,5 @@ Drag to move and resize notes,Notes can only be added and removed today.,To Do,M
 Supabase login and saved loops,Replace the local JSON store. Keep audio in Supabase storage.,To Do,Medium,
 Deploy to Vercel and Render or Fly,"Host the web app and audio service, with a health check.",To Do,Medium,
 Push the repo and run CI,Workflow is written but has not run on GitHub yet.,To Do,Medium,
-Better instrument sounds,Synth voices are placeholders. Try sampled keys and drums.,To Do,Low,
+Better instrument sounds,"58 sampled instruments, acoustic and electronic kits, and a stereo mix.",Done,Medium,Aaryan Dua
 Share a loop by link,Let people send a loop without exporting it.,To Do,Low,

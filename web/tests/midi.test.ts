@@ -53,6 +53,20 @@ describe("MIDI export", () => {
     expect(midi.tracks.at(-1)!.channel).toBe(9);
   });
 
+  it("opens each sampled instrument on its General MIDI program", () => {
+    const loop = full();
+    loop.layers[0].instrument = "trumpet";
+    loop.layers[2].instrument = "upright";
+    const tracks = new Midi(loopToMidi(loop)).tracks;
+    expect(tracks[0].instrument.number).toBe(56);
+    expect(tracks[2].instrument.number).toBe(32);
+  });
+
+  it("names an extra track in the file", () => {
+    const loop = applyPlan(full(), [{ op: "write_notes", layer: "Horns", notes: [{ pitch: 69, start: 0, duration: 1, velocity: 0.8 }] }]).loop;
+    expect(new Midi(loopToMidi(loop)).tracks.map((t) => t.name)).toContain("Horns");
+  });
+
   it("leaves muted layers out", () => {
     const loop = full();
     loop.layers[3].muted = true;

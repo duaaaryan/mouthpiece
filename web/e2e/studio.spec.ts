@@ -13,7 +13,7 @@ async function fakeClaude(page: Page, plans: Record<string, Plan>) {
   await page.route("**/api/edit", async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { ready: true } });
     const { loop, instruction } = route.request().postDataJSON();
-    const match = Object.entries(plans).find(([text]) => instruction.includes(text));
+    const match = Object.entries(plans).find(([text]) => instruction.toLowerCase().includes(text.toLowerCase()));
     if (!match) return route.fulfill({ json: { loop, ops: [], explanation: "That is outside what I can do to a loop." } });
     try {
       return route.fulfill({ json: { ...applyPlan(loop, match[1].ops), explanation: match[1].explanation } });
@@ -98,6 +98,130 @@ test("sample takes become a loop that edits, plays and exports", async ({ page }
   expect(midi.header.tempos[0].bpm).toBeCloseTo(78, 1);
   if (SHOTS) await download.saveAs(`${SHOTS}/export.mid`);
   expect(errors).toEqual([]);
+});
+
+test("real sound reaches the speakers from the sampled instruments and both kits", async ({ page }) => {
+  await page.addInitScript(() => {
+    const tapped = new WeakSet<BaseAudioContext>();
+    const connect = AudioNode.prototype.connect as (...args: unknown[]) => unknown;
+    AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
+      const context = this.context;
+      if (args[0] === context.destination && !tapped.has(context)) {
+        tapped.add(context);
+      }
+      if (args[0] === context.destination) {
+        const tap = window as never as { __analyser?: AnalyserNode };
+        tap.__analyser ??= Object.assign(context.createAnalyser(), { fftSize: 2048 });
+        connect.call(this, tap.__analyser);
+      }
+      return connect.apply(this, args);
+    } as never;
+  });
+  const failed: string[] = [];
+  const samples = new Set<string>();
+  page.on("response", (response) => {
+    if (!response.url().includes("/instruments/")) return;
+    samples.add(response.url().split("/instruments/")[1].split("/")[0]);
+    if (!response.ok()) failed.push(response.url());
+  });
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
+  await sampleButton(page, "drums").click();
+  await expect(page.getByTestId("track-drums").getByTestId("hit").first()).toBeVisible();
+  await page.getByLabel("Melody instrument").selectOption({ label: "Grand piano" });
+
+  const peak = () =>
+    page.evaluate(async () => {
+      const { __analyser: analyser } = window as never as { __analyser: AnalyserNode };
+      const data = new Float32Array(analyser.fftSize);
+      let loudest = 0;
+      for (let i = 0; i < 40; i += 1) {
+        analyser.getFloatTimeDomainData(data);
+        loudest = Math.max(loudest, ...data.map(Math.abs));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return loudest;
+    });
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 20000 });
+  expect(await peak()).toBeGreaterThan(0.05);
+  await page.getByRole("button", { name: "Stop" }).click();
+
+  await page.getByLabel("Drums instrument").selectOption({ label: "Electronic kit" });
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 20000 });
+  expect(await peak()).toBeGreaterThan(0.05);
+
+  expect(failed).toEqual([]);
+  expect([...samples]).toEqual(expect.arrayContaining(["piano", "kit"]));
+});
+
+test("waiting on Claude shows the sequencer at the loop's tempo", async ({ page }) => {
+  await page.route("**/api/edit", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { ready: true } });
+    const { loop } = route.request().postDataJSON();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    return route.fulfill({ json: { loop, ops: [], explanation: "Done." } });
+  });
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
+  await page.getByLabel("Describe an edit").fill("make it lo-fi");
+  await page.getByRole("button", { name: "Apply" }).click();
+  const working = page.getByTestId("working");
+  await expect(working).toContainText("Claude is working on make it lo-fi");
+  await expect(working.locator(".sequencer i")).toHaveCount(16);
+  const bar = await working.locator(".sequencer").evaluate((el) => (el as HTMLElement).style.getPropertyValue("--bar"));
+  expect(bar).toBe("2.4s");
+  await expect(page.locator(".listening")).toBeVisible();
+  await expect(working).toHaveCount(0);
+  await expect(page.locator(".listening")).toHaveCount(0);
+});
+
+test("you can add your own tracks, name them and export them", async ({ page }) => {
+  await fakeClaude(page, {
+    "Write a part": {
+      ops: [{ op: "write_notes", layer: "track-1", notes: [{ pitch: 76, start: 0, duration: 2, velocity: 0.8 }] }],
+      explanation: "Added a held line.",
+    },
+  });
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
+  await page.getByRole("button", { name: "Add track" }).click();
+  await page.getByRole("button", { name: "Add track" }).click();
+  await expect(page.getByTestId("track-track-2")).toBeVisible();
+  await page.getByTestId("track-track-1").getByRole("button", { name: "Ask Claude" }).click();
+  await expect(page.getByTestId("track-track-1").getByTestId("note")).toHaveCount(1);
+  await page.getByLabel("Track name").first().fill("Horns");
+  await page.getByLabel("Horns instrument").selectOption({ label: "French horn" });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export .mid" }).click(),
+  ]);
+  const midi = new Midi(await readFile(await download.path()));
+  expect(midi.tracks.map((track) => track.name)).toContain("Horns");
+  await page.getByRole("button", { name: "Clear Track 2" }).click();
+  await expect(page.getByTestId("track-track-2")).toHaveCount(0);
+});
+
+test("New variation asks Claude for a fresh arrangement, and undo brings the old one back", async ({ page }) => {
+  await fakeClaude(page, {
+    "new variation": {
+      ops: [{ op: "set_instrument", layer: "melody", instrument: "cello" }],
+      explanation: "Moved the melody to cello.",
+    },
+  });
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
+  await page.getByRole("button", { name: "New variation" }).click();
+  await expect(page.getByTestId("result")).toContainText("cello");
+  await expect(page.getByLabel("Melody instrument")).toHaveValue("cello");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByLabel("Melody instrument")).toHaveValue("soft lead");
 });
 
 test("the microphone path records on the grid and lands notes", async ({ page }) => {

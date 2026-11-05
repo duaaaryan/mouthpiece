@@ -1,16 +1,25 @@
 import { z } from "zod";
+import catalogue from "./instruments.json";
 
 export const TONICS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
 export const MODES = ["major", "minor"] as const;
 export const STYLES = ["none", "lofi", "house", "pop", "hiphop"] as const;
-export const LAYER_KINDS = ["melody", "improv", "chords", "bass", "drums"] as const;
+export const LAYER_KINDS = ["melody", "improv", "part", "chords", "bass", "drums"] as const;
+export const MAIN_KINDS = ["melody", "improv", "chords", "bass", "drums"] as const;
+export const MAX_TRACKS = 12;
 
 export const GRID = 0.25;
 export const BEATS_PER_BAR = 4;
 export const STEPS_PER_BAR = 16;
 export const KICK = 36;
 export const SNARE = 38;
+export const CLAP = 39;
 export const HAT = 42;
+export const LOW_TOM = 45;
+export const OPEN_HAT = 46;
+export const CRASH = 49;
+export const HIGH_TOM = 50;
+export const DRUM_PITCHES = [KICK, SNARE, CLAP, HAT, LOW_TOM, OPEN_HAT, CRASH, HIGH_TOM];
 
 const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] } as const;
 
@@ -23,6 +32,7 @@ export const NoteSchema = z.strictObject({
 
 export const LayerSchema = z.strictObject({
   id: z.string(),
+  name: z.string().optional(),
   kind: z.enum(LAYER_KINDS),
   instrument: z.string(),
   muted: z.boolean(),
@@ -47,21 +57,11 @@ export type LayerKind = Layer["kind"];
 export type Key = Loop["key"];
 export type Style = Loop["style"];
 
-export const DEFAULT_INSTRUMENT: Record<LayerKind, string> = {
-  melody: "soft lead",
-  improv: "bell",
-  bass: "sub",
-  chords: "warm pad",
-  drums: "kit",
-};
+export const INSTRUMENTS = catalogue.layers as Record<LayerKind, string[]>;
 
-export const INSTRUMENTS: Record<LayerKind, string[]> = {
-  melody: ["soft lead", "rhodes", "pluck", "bell"],
-  improv: ["bell", "pluck", "rhodes", "soft lead"],
-  bass: ["sub", "round", "saw"],
-  chords: ["warm pad", "rhodes", "organ"],
-  drums: ["kit"],
-};
+export const DEFAULT_INSTRUMENT = Object.fromEntries(
+  LAYER_KINDS.map((kind) => [kind, INSTRUMENTS[kind][0]]),
+) as Record<LayerKind, string>;
 
 export function emptyLoop(): Loop {
   return {
@@ -91,21 +91,39 @@ export function pitchName(pitch: number): string {
   return `${TONICS[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 }
 
-export function findLayer(loop: Loop, kind: LayerKind): Layer | undefined {
-  return loop.layers.find((layer) => layer.kind === kind);
+function isMain(ref: string): ref is (typeof MAIN_KINDS)[number] {
+  return (MAIN_KINDS as readonly string[]).includes(ref);
 }
 
-/** Replaces the layer of that kind, or adds it, keeping track order. */
-export function withLayer(loop: Loop, kind: LayerKind, notes: Note[], instrument?: string): Loop {
-  const existing = findLayer(loop, kind);
+/** Main tracks go by their kind. Anything else names an extra track, as "French Horns" -> "french-horns". */
+export function trackId(ref: string): string {
+  return isMain(ref) ? ref : ref.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+export function trackKind(id: string): LayerKind {
+  return isMain(id) ? id : "part";
+}
+
+export function findLayer(loop: Pick<Loop, "layers">, id: string): Layer | undefined {
+  return loop.layers.find((layer) => layer.id === id);
+}
+
+/** Replaces that track, or adds it, keeping track order. */
+export function withLayer(loop: Loop, id: string, notes: Note[], instrument?: string, name?: string): Loop {
+  const existing = findLayer(loop, id);
+  const kind = trackKind(id);
+  const label = kind === "part" ? { name: name ?? existing?.name ?? id } : {};
   const layer: Layer = {
-    id: existing?.id ?? kind,
+    id,
+    ...label,
     kind,
     instrument: instrument ?? existing?.instrument ?? DEFAULT_INSTRUMENT[kind],
     muted: existing?.muted ?? false,
     notes,
   };
-  const layers = [...loop.layers.filter((l) => l.kind !== kind), layer];
+  const layers = existing
+    ? loop.layers.map((other) => (other.id === id ? layer : other))
+    : [...loop.layers, layer];
   layers.sort((a, b) => LAYER_KINDS.indexOf(a.kind) - LAYER_KINDS.indexOf(b.kind));
   return { ...loop, layers };
 }

@@ -1,4 +1,5 @@
 import { Midi } from "@tonejs/midi";
+import catalogue from "./instruments.json";
 import { TONICS, type Key, type Layer, type Loop } from "./loop";
 
 const PPQ = 480;
@@ -23,26 +24,15 @@ function writeKeySignature(bytes: Uint8Array, key: Key): Uint8Array {
   return bytes;
 }
 
-// General MIDI programs, so a DAW opens each track on something close to what we played.
-const PROGRAMS: Record<string, number> = {
-  "soft lead": 80,
-  rhodes: 4,
-  pluck: 45,
-  bell: 14,
-  sub: 38,
-  round: 33,
-  saw: 87,
-  "warm pad": 89,
-  organ: 16,
-};
+const SAMPLED: Record<string, { program: number }> = catalogue.sampled;
 
 function addLayer(midi: Midi, layer: Layer): void {
   const track = midi.addTrack();
-  track.name = layer.kind;
+  track.name = layer.name ?? layer.kind;
   if (layer.kind === "drums") {
     track.channel = DRUM_CHANNEL;
   } else {
-    track.instrument.number = PROGRAMS[layer.instrument] ?? 0;
+    track.instrument.number = SAMPLED[layer.instrument]?.program ?? 0;
   }
   for (const note of layer.notes) {
     track.addNote({
