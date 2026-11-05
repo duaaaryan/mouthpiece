@@ -1,0 +1,58 @@
+{
+  "on the click": {
+    "correct": 229,
+    "truth": 243,
+    "found": 270,
+    "precision": 0.848,
+    "recall": 0.942,
+    "f1": 0.893
+  },
+  "click bleeding into the mic": {
+    "correct": 225,
+    "truth": 243,
+    "found": 274,
+    "precision": 0.821,
+    "recall": 0.926,
+    "f1": 0.87
+  },
+  "quiet mic and room noise": {
+    "correct": 218,
+    "truth": 243,
+    "found": 275,
+    "precision": 0.793,
+    "recall": 0.897,
+    "f1": 0.842
+  },
+  "120 ms behind the click": {
+    "correct": 229,
+    "truth": 243,
+    "found": 280,
+    "precision": 0.818,
+    "recall": 0.942,
+    "f1": 0.876
+  },
+  "6% faster than the click": {
+    "correct": 183,
+    "truth": 243,
+    "found": 273,
+    "precision": 0.67,
+    "recall": 0.753,
+    "f1": 0.709
+  },
+  "12% faster than the click": {
+    "correct": 139,
+    "truth": 243,
+    "found": 280,
+    "precision": 0.496,
+    "recall": 0.572,
+    "f1": 0.532
+  },
+  "12% slower than the click": {
+    "correct": 120,
+    "truth": 243,
+    "found": 269,
+    "precision": 0.446,
+    "recall": 0.494,
+    "f1": 0.469
+  }
+}
