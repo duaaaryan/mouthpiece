@@ -27,15 +27,24 @@ function barsOf(degrees: number[], bars: number): number[] {
   return Array.from({ length: bars }, (_, bar) => degrees[bar % degrees.length]);
 }
 
+/**
+ * Open voicing: root low, fifth, then the third and root an octave up. Close triads in one
+ * octave sound like a keyboard preset, and this spreads the harmony across the stereo field.
+ */
 export function chordNotes(key: Key, degrees: number[], bars: number): Note[] {
   return barsOf(degrees, bars).flatMap((degree, bar) => {
-    let previous = 47;
-    return chordTones(key, degree).map((pitchClass) => {
-      let pitch = 48 + pitchClass;
-      while (pitch <= previous) pitch += 12;
-      previous = pitch;
-      return { pitch, start: bar * BEATS_PER_BAR, duration: BEATS_PER_BAR, velocity: 0.55 };
-    });
+    const [rootClass, thirdClass, fifthClass] = chordTones(key, degree);
+    const root = 43 + ((rootClass - 7 + 12) % 12);
+    const above = (pitchClass: number, floor: number) => floor + ((pitchClass - floor + 120) % 12);
+    const fifth = above(fifthClass, root + 1);
+    const third = above(thirdClass, fifth + 1);
+    const top = above(rootClass, third + 1);
+    return [root, fifth, third, top].map((pitch, index) => ({
+      pitch,
+      start: bar * BEATS_PER_BAR,
+      duration: BEATS_PER_BAR,
+      velocity: [0.62, 0.54, 0.56, 0.5][index],
+    }));
   });
 }
 
