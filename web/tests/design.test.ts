@@ -42,11 +42,11 @@ describe("design standard (DESIGN.md)", () => {
   });
 
   it("has no spinners or shimmer", () => {
-    expect(rules.match(/@keyframes\s+(?!step|listen)\w+/g)).toBeNull();
+    expect(rules.match(/@keyframes\s+(?!step|listen|land|rise|drain)\w+/g)).toBeNull();
   });
 
   it("stops animation for people who ask for reduced motion", () => {
-    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.sequencer i \{ animation: none; \}/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.sequencer i, \.note, \.step, \.reply, \.reply-time i \{ animation: none; \}/);
   });
 
   it("has no pill shapes on controls", () => {

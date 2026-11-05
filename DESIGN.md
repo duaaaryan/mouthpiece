@@ -16,7 +16,8 @@ dashboard. Every rule here is checkable, and the ones marked **[auto]** fail `ma
 ## Layout
 
 1. One surface. The app is a single chassis divided by hairlines. No floating cards, no shadows,
-   no stacked panels. **[auto: no box-shadow]**
+   no stacked panels. **[auto: no box-shadow]** Claude's reply is the one exception: an inverted
+   ink strip that rises from the dock, counts down in sixteen steps and leaves by itself.
 2. One timeline. All four tracks share a bar ruler, one set of grid lines and one playhead, so a
    kick lines up with the note above it.
 3. The loop is the hero. At 1280x800 the whole app fits with no page scroll. **[auto]**
@@ -53,6 +54,7 @@ radius and notes 1px. Nothing is pill-shaped.
 
 Things only move in time with the music. The playhead tracks the transport. Loading is a one-bar,
 16-step sequencer that runs at the loop's own tempo, and the timeline is swept while Claude listens.
+Notes land on the grid as Claude writes them.
 No spinners, skeletons or shimmer. With reduced motion the animation stops and the words remain.
 
 ## Copy

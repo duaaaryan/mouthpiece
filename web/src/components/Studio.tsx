@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ClaudeReply, type Reply } from "./ClaudeReply";
 import { Sequencer } from "./Sequencer";
 import { Track } from "./Track";
-import type { EditResult } from "@/lib/edit";
 import {
   emptyLoop,
   findLayer,
@@ -20,7 +20,7 @@ import {
   type Note,
 } from "@/lib/loop";
 import { loopToMidi, midiFileName } from "@/lib/midi";
-import { applyPlan } from "@/lib/ops";
+import { applyPlan, previewPlan } from "@/lib/ops";
 import { Player } from "@/lib/player";
 import { recordTake } from "@/lib/recorder";
 import { transcribe } from "@/lib/transcribe";
@@ -45,7 +45,13 @@ const SAMPLE_BPM = 100;
 const SAMPLE_BARS = 2;
 
 type Busy = { track: string; phase: "count" | "record" | "transcribe"; beat: number } | null;
-interface Result { text: string; ops?: string[]; failed?: boolean }
+interface Result { text: string; failed?: boolean }
+type EditEvent =
+  | { type: "partial"; ops: unknown[] }
+  | { type: "retry" }
+  | { type: "search" }
+  | { type: "done"; loop: Loop; ops: { op: string }[]; explanation: string; searches: string[] }
+  | { type: "error"; error: string };
 
 function tallied(names: string[]): string[] {
   const counts = new Map<string, number>();
@@ -68,6 +74,10 @@ export function Studio() {
   const [click, setClick] = useState(true);
   const [detectKey, setDetectKey] = useState(true);
   const [result, setResult] = useState<Result | null>(null);
+  const [preview, setPreview] = useState<Loop | null>(null);
+  const [writing, setWriting] = useState<string | null>(null);
+  const [reply, setReply] = useState<Reply | null>(null);
+  const replyId = useRef(0);
   const [prompt, setPrompt] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [aiReady, setAiReady] = useState(true);
@@ -222,31 +232,63 @@ export function Studio() {
     }
   };
 
+  const showReply = (text: string, ops: string[], failed: boolean, searches: string[] = []) => {
+    replyId.current += 1;
+    setReply({ id: replyId.current, text, ops, searches, failed });
+  };
+
+  const onEditEvent = (event: EditEvent) => {
+    if (event.type === "partial") {
+      setPreview(previewPlan(loop, event.ops));
+      const last = event.ops.at(-1) as { op?: string; layer?: string } | undefined;
+      if (last?.layer) setWriting(last.layer);
+    } else if (event.type === "retry") {
+      setPreview(null);
+    } else if (event.type === "search") {
+      setWriting("search");
+    } else if (event.type === "error") {
+      showReply(event.error, [], true);
+    } else {
+      if (event.ops.length) {
+        change(event.loop);
+        setPrompt("");
+      }
+      showReply(event.explanation, tallied(event.ops.map((op) => op.op.replace(/_/g, " "))), event.ops.length === 0, event.searches);
+    }
+  };
+
+  /** Notes show as a preview while they arrive. The loop only changes when the plan is accepted. */
   const edit = async (instruction: string) => {
     if (!instruction.trim() || editing) return;
     setEditing(instruction === VARIATION ? "a new variation" : instruction);
+    setReply(null);
+    setResult(null);
     try {
       const response = await fetch("/api/edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ loop, instruction }),
       });
-      const body = await response.json();
-      if (!response.ok) {
-        setResult({ text: body.error, failed: true });
+      if (!response.ok || !response.body) {
+        const body = await response.json().catch(() => ({ error: "Could not reach Claude." }));
+        showReply(body.error, [], true);
         return;
       }
-      const reply = body as EditResult;
-      if (reply.ops.length) {
-        change(reply.loop);
-        setPrompt("");
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        lines.filter(Boolean).forEach((line) => onEditEvent(JSON.parse(line) as EditEvent));
       }
-      setResult({
-        text: reply.explanation,
-        ops: tallied(reply.ops.map((op) => op.op.replace(/_/g, " "))),
-        failed: reply.ops.length === 0,
-      });
+    } catch {
+      showReply("The connection dropped. Your loop is unchanged.", [], true);
     } finally {
+      setPreview(null);
+      setWriting(null);
       setEditing(null);
     }
   };
@@ -313,16 +355,17 @@ export function Studio() {
     setResult({ text: `Saved ${stored.name}.` });
   };
 
+  const view = preview ?? loop;
   const hasNotes = loop.layers.some((layer) => layer.notes.length > 0);
   const offKey = useMemo(
     () => musicalViolations(loop).filter((v) => v.rule === "out-of-key").length,
     [loop],
   );
   const steps = loop.bars * STEPS_PER_BAR;
-  const parts = loop.layers.filter((layer) => layer.kind === "part").map((layer) => layer.id);
+  const parts = view.layers.filter((layer) => layer.kind === "part").map((layer) => layer.id);
   const trackOrder = ["melody", "improv", ...parts, "chords", "bass", "drums"];
   const keyName = `${loop.key.tonic} ${loop.key.mode}`;
-  const working = editing ? `Claude is working on ${editing}` : loadingSounds ? "Loading instruments" : null;
+  const working = writing === "search" ? "Claude is searching the web" : writing ? `Claude is writing ${writing}` : editing ? `Claude is working on ${editing}` : loadingSounds ? "Loading instruments" : null;
 
   const overlay = (track: string) => {
     if (busy?.track !== track) return null;
@@ -421,7 +464,7 @@ export function Studio() {
       </header>
 
       <section className="timeline" aria-label="Loop">
-        <div className="tracks" style={{ "--steps": steps, "--bars": loop.bars, "--middle": trackOrder.length - 2 } as CSSProperties}>
+        <div className="tracks" data-streaming={editing !== null} style={{ "--steps": steps, "--bars": loop.bars, "--middle": trackOrder.length - 2 } as CSSProperties}>
           <div className="ruler-corner" />
           <div className="ruler" aria-hidden="true">
             {Array.from({ length: loop.bars }, (_, bar) => (
@@ -430,7 +473,7 @@ export function Studio() {
           </div>
           {trackOrder.map((id) => {
             const kind = trackKind(id);
-            const layer = findLayer(loop, id);
+            const layer = findLayer(view, id);
             return (
               <Track
                 key={id}
@@ -438,7 +481,7 @@ export function Studio() {
                 kind={kind}
                 layer={layer}
                 bars={loop.bars}
-                musicalKey={loop.key}
+                musicalKey={view.key}
                 disabled={busy !== null}
                 empty={emptyLane(id)}
                 overlay={overlay(id)}
@@ -463,6 +506,7 @@ export function Studio() {
       </section>
 
       <footer className="dock">
+        {reply && <ClaudeReply key={reply.id} reply={reply} canUndo={history.length > 0} onUndo={undo} onClose={() => setReply(null)} />}
         <form onSubmit={(event) => { event.preventDefault(); void edit(prompt); }}>
           <input
             id="edit-prompt"
@@ -485,12 +529,11 @@ export function Studio() {
             {result ? (
               <>
                 {result.text}
-                {result.ops?.map((op, index) => <code key={index}>{op}</code>)}
               </>
             ) : null}
           </p>
           {offKey > 0 && <span className="warning" data-testid="key-warning">{offKey} outside {keyName}</span>}
-          {!result && !working && (
+          {!result && !working && !reply && (
             <div className="suggestions">
               {SUGGESTIONS.map((text) => (
                 <button key={text} className="link" disabled={editing !== null} onClick={() => edit(text)}>{text}</button>

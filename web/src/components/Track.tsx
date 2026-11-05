@@ -87,10 +87,10 @@ function PianoLane({ layer, rows, bars, musicalKey, onNotes }: PianoProps) {
           opacity: 0.55 + note.velocity * 0.45,
         };
         return isChords ? (
-          <div key={`${note.pitch}-${note.start}-${index}`} className="note" data-testid="note" style={style} />
+          <div key={`${note.pitch}-${note.start}`} className="note" data-testid="note" style={style} />
         ) : (
           <button
-            key={`${note.pitch}-${note.start}-${index}`}
+            key={`${note.pitch}-${note.start}`}
             className="note"
             data-testid="note"
             title={`${pitchName(note.pitch)}, click to remove`}
@@ -218,7 +218,7 @@ export function Track(props: TrackProps) {
             </button>
             {layer && (
               <button className="tiny" aria-label={`Clear ${title}`} title="Clear this track" onClick={onClear}>
-                Clear
+                ×
               </button>
             )}
           </div>

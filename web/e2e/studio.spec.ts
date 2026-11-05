@@ -14,11 +14,12 @@ async function fakeClaude(page: Page, plans: Record<string, Plan>) {
     if (route.request().method() === "GET") return route.fulfill({ json: { ready: true } });
     const { loop, instruction } = route.request().postDataJSON();
     const match = Object.entries(plans).find(([text]) => instruction.toLowerCase().includes(text.toLowerCase()));
-    if (!match) return route.fulfill({ json: { loop, ops: [], explanation: "That is outside what I can do to a loop." } });
+    const reply = (event: object) => route.fulfill({ contentType: "application/x-ndjson", body: `${JSON.stringify(event)}\n` });
+    if (!match) return reply({ type: "done", loop, ops: [], searches: [], explanation: "That is outside what I can do to a loop." });
     try {
-      return route.fulfill({ json: { ...applyPlan(loop, match[1].ops), explanation: match[1].explanation } });
+      return reply({ type: "done", ...applyPlan(loop, match[1].ops), explanation: match[1].explanation, searches: [] });
     } catch (error) {
-      return route.fulfill({ status: 422, json: { error: (error as Error).message } });
+      return reply({ type: "error", error: (error as Error).message });
     }
   });
 }
@@ -75,7 +76,7 @@ test("sample takes become a loop that edits, plays and exports", async ({ page }
   await expect(page.getByTestId("track-improv").getByTestId("note")).toHaveCount(LICK.length);
   await page.getByLabel("Describe an edit").fill("make it lo-fi");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByTestId("result")).toContainText("moved to keys");
+  await expect(page.getByTestId("reply")).toContainText("moved to keys");
   await expect(page.getByTestId("key-warning")).toHaveCount(0);
   await expect(page.getByLabel("Tempo")).toHaveValue("78");
 
@@ -163,7 +164,7 @@ test("waiting on Claude shows the sequencer at the loop's tempo", async ({ page 
     if (route.request().method() === "GET") return route.fulfill({ json: { ready: true } });
     const { loop } = route.request().postDataJSON();
     await new Promise((resolve) => setTimeout(resolve, 900));
-    return route.fulfill({ json: { loop, ops: [], explanation: "Done." } });
+    return route.fulfill({ contentType: "application/x-ndjson", body: `${JSON.stringify({ type: "done", loop, ops: [], searches: [], explanation: "Done." })}\n` });
   });
   await page.goto("/");
   await sampleButton(page, "melody").click();
@@ -207,6 +208,52 @@ test("you can add your own tracks, name them and export them", async ({ page }) 
   await expect(page.getByTestId("track-track-2")).toHaveCount(0);
 });
 
+test("notes land while Claude writes, and its reply appears when it finishes", async ({ page }) => {
+  const note = (pitch: number, start: number) => ({ pitch, start, duration: 1, velocity: 0.8 });
+  const notes = [note(76, 1), note(74, 2), note(72, 3)];
+  await page.route("**/api/edit", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { ready: true } });
+    const { loop } = route.request().postDataJSON();
+    const ops = [{ op: "write_notes" as const, layer: "horns", notes }];
+    const events = [
+      { type: "partial", ops: [{ op: "write_notes", layer: "horns", notes: notes.slice(0, 2) }] },
+      { type: "done", ...applyPlan(loop, ops), explanation: "Horns answer in the gaps.", searches: ["big band horn stabs"] },
+    ];
+    return route.fulfill({ contentType: "application/x-ndjson", body: events.map((e) => JSON.stringify(e)).join("\n") + "\n" });
+  });
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
+  await page.getByLabel("Describe an edit").fill("add horns");
+  await page.getByRole("button", { name: "Apply" }).click();
+  const reply = page.getByTestId("reply");
+  await expect(reply).toContainText("Horns answer in the gaps.");
+  await expect(reply.locator(".reply-time i")).toHaveCount(16);
+  await expect(reply).toContainText("Searched the web for big band horn stabs");
+  await expect(page.getByTestId("track-horns").getByTestId("note")).toHaveCount(3);
+  await reply.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("track-horns")).toHaveCount(0);
+  await expect(reply).toHaveCount(0);
+});
+
+test("a failed edit drops the preview and explains why", async ({ page }) => {
+  await page.route("**/api/edit", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { ready: true } });
+    const events = [
+      { type: "partial", ops: [{ op: "write_notes", layer: "horns", notes: [{ pitch: 76, start: 1, duration: 1, velocity: 0.8 }] }] },
+      { type: "error", error: "That edit was too long. Try a smaller request." },
+    ];
+    return route.fulfill({ contentType: "application/x-ndjson", body: events.map((e) => JSON.stringify(e)).join("\n") + "\n" });
+  });
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
+  await page.getByLabel("Describe an edit").fill("add horns");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByTestId("reply")).toContainText("too long");
+  await expect(page.getByTestId("track-horns")).toHaveCount(0);
+});
+
 test("New variation asks Claude for a fresh arrangement, and undo brings the old one back", async ({ page }) => {
   await fakeClaude(page, {
     "new variation": {
@@ -218,9 +265,9 @@ test("New variation asks Claude for a fresh arrangement, and undo brings the old
   await sampleButton(page, "melody").click();
   await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible();
   await page.getByRole("button", { name: "New variation" }).click();
-  await expect(page.getByTestId("result")).toContainText("cello");
+  await expect(page.getByTestId("reply")).toContainText("cello");
   await expect(page.getByLabel("Melody instrument")).toHaveValue("cello");
-  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByTestId("reply").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByLabel("Melody instrument")).toHaveValue("soft lead");
 });
 
@@ -258,11 +305,11 @@ test("a rejected or unknown edit leaves the loop alone", async ({ page }) => {
   const before = await notes.count();
   await page.getByLabel("Describe an edit").fill("order me a pizza");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByTestId("result")).toContainText("outside what I can do");
+  await expect(page.getByTestId("reply")).toContainText("outside what I can do");
   await expect(notes).toHaveCount(before);
   await page.getByLabel("Describe an edit").fill("set the tempo to 9000 bpm");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByTestId("result")).toContainText("Tempo must be");
+  await expect(page.getByTestId("reply")).toContainText("Tempo must be");
   await expect(page.getByLabel("Tempo")).toHaveValue("100");
 });
 
@@ -276,7 +323,7 @@ test("with no API key the app says how to turn AI on", async ({ page }) => {
   await expect(page.getByTestId("ai-status")).toContainText("no API key");
   await page.getByLabel("Describe an edit").fill("improvise something");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByTestId("result")).toContainText("ANTHROPIC_API_KEY");
+  await expect(page.getByTestId("reply")).toContainText("ANTHROPIC_API_KEY");
 });
 
 test("a saved loop can be reopened", async ({ page }) => {

@@ -8,9 +8,8 @@ async function fakeClaude(page: Page) {
   await page.route("**/api/edit", async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { ready: true } });
     const { loop } = route.request().postDataJSON();
-    route.fulfill({
-      json: { ...applyPlan(loop, [{ op: "add_chords", degrees: [0, 3] }]), explanation: "Am, then a lift to Dm." },
-    });
+    const event = { type: "done", ...applyPlan(loop, [{ op: "add_chords", degrees: [0, 3] }]), explanation: "Am, then a lift to Dm.", searches: [] };
+    route.fulfill({ contentType: "application/x-ndjson", body: `${JSON.stringify(event)}\n` });
   });
 }
 
@@ -24,6 +23,13 @@ async function fill(page: Page) {
   await expect(page.getByTestId("track-bass").getByTestId("note").first()).toBeVisible();
   await page.getByTestId("track-chords").getByRole("button", { name: "Add chords" }).click();
   await expect(page.getByTestId("track-chords").getByTestId("note").first()).toBeVisible();
+  await expect(page.getByTestId("reply")).toBeVisible();
+}
+
+async function closeReply(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).include(".reply").withTags(["wcag2aa", "wcag22aa"]).analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+  await page.getByRole("button", { name: "Close Claude's reply" }).click();
 }
 
 async function audit(page: Page) {
@@ -42,6 +48,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.goto("/");
       await audit(page);
       await fill(page);
+      await closeReply(page);
       await audit(page);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/full-${colorScheme}.png` });
     });
@@ -52,6 +59,7 @@ test("the whole app fits a laptop screen with no page scroll", async ({ page }) 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
   await fill(page);
+  await closeReply(page);
   const sizes = await page.evaluate(() => ({
     pageHeight: document.documentElement.scrollHeight,
     pageWidth: document.documentElement.scrollWidth,

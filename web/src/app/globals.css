@@ -217,6 +217,8 @@ input[type="number"], select, .dock input {
 
 .timeline { min-height: 0; overflow: auto; }
 
+.tracks[data-streaming="true"] { pointer-events: none; }
+
 .tracks {
   position: relative;
   display: grid;
@@ -305,7 +307,10 @@ input[type="number"], select, .dock input {
 .piano { position: absolute; inset: 0; cursor: crosshair; }
 .in-key { position: absolute; left: 0; right: 0; background: var(--lane-key); pointer-events: none; }
 
-.note { position: absolute; padding: 0; background: var(--tint); border: 0; border-radius: 1px; }
+.note { position: absolute; padding: 0; background: var(--tint); border: 0; border-radius: 1px; transform-origin: left center; animation: land 180ms ease-out; }
+@keyframes land {
+  from { transform: scaleX(0); }
+}
 .note:hover { outline: 1px solid var(--ink); }
 
 .lane-chords .piano { top: var(--space-6); cursor: default; }
@@ -321,7 +326,7 @@ input[type="number"], select, .dock input {
   padding-block: var(--space-1);
 }
 .step { min-width: 0; padding: 0; background: transparent; border: 0; border-right: 1px solid transparent; }
-.step[data-on="true"] { background: var(--drums); background-clip: content-box; padding: 1px; }
+.step[data-on="true"] { background: var(--drums); background-clip: content-box; padding: 1px; transform-origin: left center; animation: land 180ms ease-out; }
 .step[data-on="false"]:hover { background: var(--lane-key); }
 
 .empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); height: 100%; min-height: 72px; padding: var(--space-2) var(--space-4); background: var(--lane); }
@@ -342,6 +347,7 @@ input[type="number"], select, .dock input {
 /* Dock: plain-English edits */
 
 .dock {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -356,6 +362,42 @@ input[type="number"], select, .dock input {
 .dock .plain { height: 32px; }
 
 .dock-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-height: 20px; }
+/* Claude's reply: the one object that leaves the surface, as an inverted strip that rises from the dock */
+.reply {
+  position: absolute;
+  right: max(var(--space-4), env(safe-area-inset-right, 0px));
+  bottom: calc(100% + var(--space-2));
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(460px, calc(100vw - 32px));
+  padding: var(--space-3) var(--space-4);
+  background: var(--ink);
+  border-radius: var(--radius);
+  color: var(--on-ink);
+  animation: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.reply header { display: flex; align-items: center; justify-content: space-between; }
+.reply-who { font-size: var(--text-xs); font-stretch: 75%; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.reply-close { width: 24px; height: 24px; padding: 0; background: none; border: 0; color: inherit; font-size: var(--text-md); }
+.reply p { margin: 0; font-size: var(--text-md); line-height: 1.4; text-wrap: pretty; }
+.reply .reply-searched { font-size: var(--text-xs); opacity: 0.8; }
+.reply footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.reply code { padding-inline: var(--space-1); border: 1px solid var(--on-ink); border-radius: var(--radius); font: inherit; font-size: var(--text-xs); }
+.reply-undo { height: 24px; margin-left: auto; padding-inline: var(--space-2); background: var(--on-ink); border: 0; border-radius: var(--radius); color: var(--ink); font-size: var(--text-xs); font-weight: 700; }
+.reply :focus-visible { outline-color: var(--on-ink); }
+.reply-time { display: flex; gap: 1px; }
+.reply-time i { flex: 1; height: 2px; background: var(--on-ink); animation: drain var(--on-screen) steps(1) forwards; }
+.reply[data-held="true"] .reply-time { visibility: hidden; }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+}
+@keyframes drain {
+  from { opacity: 1; }
+  6.25%, to { opacity: 0.2; }
+}
+
 .working { display: flex; flex: 1; align-items: center; gap: var(--space-2); min-width: 0; margin: 0; font-weight: 600; }
 .working span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -402,6 +444,6 @@ input[type="number"], select, .dock input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sequencer i { animation: none; }
+  .sequencer i, .note, .step, .reply, .reply-time i { animation: none; }
   .listening { display: none; }
 }
