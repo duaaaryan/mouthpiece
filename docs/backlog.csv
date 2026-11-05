@@ -1,0 +1,28 @@
+Title,Description,Status,Priority,Assignee
+Set up repo and shared loop format,"One JSON schema for the web app, audio service and evals. Times in beats.",Done,High,Aaryan Dua
+Hum to notes pipeline,"Basic Pitch note boundaries with pYIN pitch, then grid and key snapping.",Done,High,Aaryan Dua
+Beatbox to drums,"Per-band onset detection plus a kick, snare and hat classifier.",Done,High,Aaryan Dua
+Grid-locked mic recording,"Count-in, click, level meter and sample-accurate takes uploaded as WAV.",Done,High,Aaryan Dua
+Loop editor,"Five tracks on one timeline. Piano roll, drum grid, mute, clear and undo.",Done,High,Aaryan Dua
+Instant playback,"Tone.js synths for every track, with instrument choice and a looping playhead.",Done,High,Aaryan Dua
+MIDI export,Multi-track .mid with tempo and key. Worked around a key signature bug in @tonejs/midi.,Done,High,Aaryan Dua
+Edit validator,"All-or-nothing edits. Notes land in key and on the grid. Fuzzed with 2,000 junk plans.",Done,High,Aaryan Dua
+Design standard and checks,"DESIGN.md, CSS lint, and WCAG 2.2 AA checks in both themes.",Done,Medium,Aaryan Dua
+make check and setup docs,"One command for lint, tests and browser suite. CLAUDE.md for each part.",Done,Medium,Aaryan Dua
+Fix humming accuracy on real voices,Real takes transcribe badly despite good synthetic scores. Replay kept takes and fix what they show.,In Progress,High,Aaryan Dua
+Turn on live Claude edits,Code path is unit tested against a fake client only. Add an API key and test the real model.,In Progress,High,Aaryan Dua
+Tune Claude's improvisation,Judge improvised lines by ear on real loops and improve the prompt.,In Progress,High,
+Run the 40-prompt edit eval,Target: 95% of edits in key and on beat. Script is ready and needs an API key.,To Do,High,
+Record 30 real hums with known answers,"The melody metric needs people, not synthetic audio. Include untrained singers.",To Do,High,
+Test beatbox on real voices,The classifier has only seen synthetic hits. Target: 80% of hits correct.,To Do,High,
+Free-tempo recording,Hum without a click and detect tempo from the take. Off-tempo takes still score about 0.64.,To Do,High,
+Open exports in Logic Pro and Ableton,Checked with pretty_midi so far. Confirm in the real DAWs.,To Do,High,
+Run 5 producer tests,Target: 3 of 5 would use it again. Time the first playable loop.,To Do,High,
+Hear your take against the notes,Play the original take beside the transcription so errors are obvious.,To Do,Medium,
+Hear other tracks while recording,Play the loop in headphones during a take so layers fit together.,To Do,Medium,
+Drag to move and resize notes,Notes can only be added and removed today.,To Do,Medium,
+Supabase login and saved loops,Replace the local JSON store. Keep audio in Supabase storage.,To Do,Medium,
+Deploy to Vercel and Render or Fly,"Host the web app and audio service, with a health check.",To Do,Medium,
+Push the repo and run CI,Workflow is written but has not run on GitHub yet.,To Do,Medium,
+Better instrument sounds,Synth voices are placeholders. Try sampled keys and drums.,To Do,Low,
+Share a loop by link,Let people send a loop without exporting it.,To Do,Low,

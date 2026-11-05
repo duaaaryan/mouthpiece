@@ -1,0 +1,163 @@
+<title>Mouthpiece Backlog</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+<style>
+/* Layout: the app's aluminium chassis with one lane per status, read left to right.
+   Colour: High priority is the only strong mark, and it is shape plus word, never colour alone. */
+:root {
+  --chassis: #cdd1d4; --lane: #e7e9eb; --rule: #a4aaaf; --ink: #0f1215; --ink-soft: #3f464c; --on-ink: #eef0f2;
+  --font: "Archivo", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --chassis: #17191b; --lane: #202326; --rule: #3f454a; --ink: #eceef0; --ink-soft: #a9afb5; --on-ink: #101214; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --chassis: #17191b; --lane: #202326; --rule: #3f454a; --ink: #eceef0; --ink-soft: #a9afb5; --on-ink: #101214; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--chassis); color: var(--ink); font: 400 13px/1.4 var(--font); font-variant-numeric: tabular-nums; }
+button, input, select, textarea { color: inherit; font: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.page { display: flex; flex-direction: column; gap: 16px; padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
+h1 { margin: 0; font-size: 22px; font-stretch: 125%; font-weight: 800; letter-spacing: -0.03em; }
+.tally { color: var(--ink-soft); }
+.note { flex-basis: 100%; margin: 0; max-width: 72ch; color: var(--ink-soft); }
+.spacer { flex: 1; }
+select, input, textarea { background: var(--lane); border: 1px solid var(--rule); border-radius: 3px; color: var(--ink); }
+header select { height: 28px; padding-inline: 8px; }
+.add { height: 28px; padding-inline: 12px; background: var(--ink); border: 0; border-radius: 3px; color: var(--on-ink); font-weight: 700; cursor: pointer; }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.column { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.column h2 { display: flex; justify-content: space-between; margin: 0; padding-bottom: 4px; border-bottom: 2px solid var(--ink); font-size: 11px; font-stretch: 75%; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.task { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; background: var(--lane); border: 1px solid var(--rule); border-radius: 3px; }
+.task h3 { margin: 0; font-size: 13px; font-weight: 600; text-wrap: balance; }
+.task p { margin: 0; color: var(--ink-soft); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; }
+.priority { font-weight: 700; }
+.priority[data-level="High"]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 4px; background: var(--ink); }
+.priority[data-level="Medium"] { color: var(--ink-soft); }
+.priority[data-level="Low"] { color: var(--ink-soft); font-weight: 400; }
+.meta input { width: 110px; height: 24px; padding-inline: 4px; background: transparent; border-color: transparent; font-size: 11px; }
+.meta input:hover, .meta input:focus { background: var(--chassis); border-color: var(--rule); }
+.meta select { margin-left: auto; height: 24px; font-size: 11px; }
+form.new { display: none; flex-direction: column; gap: 8px; padding: 12px; background: var(--lane); border: 1px solid var(--rule); border-radius: 3px; }
+form.new.open { display: flex; }
+form.new input, form.new textarea, form.new select { padding: 4px 8px; }
+form.new .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.state { padding: 24px 0; color: var(--ink-soft); }
+@media (max-width: 760px) { .board { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+<main class="page">
+  <header>
+    <h1>Mouthpiece backlog</h1>
+    <span class="tally" id="tally"></span>
+    <span class="spacer"></span>
+    <label>Priority
+      <select id="filter"><option>All</option><option>High</option><option>Medium</option><option>Low</option></select>
+    </label>
+    <button class="add" id="add-toggle" type="button">Add task</button>
+    <p class="note">Alpha release, CS 146S. Change a task's status or assignee on its card, and everyone sees it.</p>
+  </header>
+  <form class="new" id="new-task">
+    <input id="new-title" aria-label="Title" placeholder="Title" required maxlength="120">
+    <textarea id="new-description" aria-label="Description" placeholder="Description" rows="2" maxlength="400"></textarea>
+    <div class="row">
+      <select id="new-priority" aria-label="Priority"><option>High</option><option selected>Medium</option><option>Low</option></select>
+      <input id="new-assignee" aria-label="Assignee" placeholder="Assignee">
+      <button class="add" type="submit">Save task</button>
+    </div>
+  </form>
+  <div class="state" id="state">Loading tasks.</div>
+  <div class="board" id="board" hidden></div>
+</main>
+
+<script>
+const STATUSES = ["To Do", "In Progress", "Done"];
+const RANK = { High: 0, Medium: 1, Low: 2 };
+const board = document.getElementById("board");
+const state = document.getElementById("state");
+const filter = document.getElementById("filter");
+let tasks = [];
+let db = null;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function save(id, change) {
+  db.doc(`tasks/${id}`).update(change).catch(() => {
+    state.hidden = false;
+    state.textContent = "You can view this board, but your change was not saved.";
+  });
+}
+
+function card(task) {
+  const status = el("select", { id: `status-${task.id}`, ariaLabel: `Status of ${task.title}` },
+    ...STATUSES.map((name) => el("option", { selected: name === task.status }, name)));
+  status.onchange = () => save(task.id, { status: status.value });
+  const assignee = el("input", { id: `assignee-${task.id}`, ariaLabel: `Assignee of ${task.title}`, value: task.assignee || "", placeholder: "Unassigned" });
+  assignee.onchange = () => save(task.id, { assignee: assignee.value.trim() });
+  const priority = el("span", { className: "priority" }, task.priority);
+  priority.dataset.level = task.priority;
+  return el("article", { className: "task" },
+    el("h3", {}, task.title),
+    el("p", {}, task.description || ""),
+    el("div", { className: "meta" }, priority, assignee, status));
+}
+
+function render() {
+  const shown = tasks.filter((t) => filter.value === "All" || t.priority === filter.value);
+  board.replaceChildren(...STATUSES.map((name) => {
+    const here = shown.filter((t) => t.status === name).sort((a, b) => RANK[a.priority] - RANK[b.priority]);
+    return el("section", { className: "column" },
+      el("h2", {}, el("span", {}, name), el("span", {}, String(here.length))),
+      ...here.map(card));
+  }));
+  const done = tasks.filter((t) => t.status === "Done").length;
+  document.getElementById("tally").textContent = `${done} of ${tasks.length} done`;
+}
+
+filter.onchange = render;
+document.getElementById("add-toggle").onclick = () => document.getElementById("new-task").classList.toggle("open");
+document.getElementById("new-task").onsubmit = (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const id = `t${Date.now()}`;
+  db.doc(`tasks/${id}`).set({
+    title: document.getElementById("new-title").value.trim(),
+    description: document.getElementById("new-description").value.trim(),
+    priority: document.getElementById("new-priority").value,
+    assignee: document.getElementById("new-assignee").value.trim(),
+    status: "To Do",
+  }).then(() => { form.reset(); form.classList.remove("open"); })
+    .catch(() => { state.hidden = false; state.textContent = "Your task was not saved. You may have view-only access."; });
+};
+
+(async () => {
+  const timer = setTimeout(() => { state.textContent = "The board is taking too long to load."; }, 10000);
+  db = await claude.use("db");
+  if (!db) {
+    clearTimeout(timer);
+    state.textContent = "Sign in to see this board.";
+    return;
+  }
+  db.collection("tasks").onSnapshot((snapshot) => {
+    clearTimeout(timer);
+    tasks = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    state.hidden = tasks.length > 0;
+    state.textContent = "No tasks yet. Add the first one with Add task.";
+    board.hidden = tasks.length === 0;
+    render();
+  }, () => {
+    clearTimeout(timer);
+    state.textContent = "The board could not load. Reload the page to try again.";
+  });
+})();
+</script>
