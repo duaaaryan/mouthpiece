@@ -17,6 +17,11 @@ describe("instrument library", () => {
     }
   });
 
+  it("plays a hummed melody back as a voice by default", () => {
+    expect(DEFAULT_INSTRUMENT.melody).toBe("voices");
+    expect(catalogue.sampled.voices.label).toBe("Voice");
+  });
+
   it("has every drum on disk", () => {
     for (const [name, drum] of Object.entries(catalogue.kit)) {
       expect(drum.files.length).toBeGreaterThan(0);

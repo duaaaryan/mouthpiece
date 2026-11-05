@@ -777,7 +777,7 @@
       "sustained": true
     },
     "voices": {
-      "label": "Voice oohs",
+      "label": "Voice",
       "source": "voice_oohs",
       "program": 53,
       "octaves": [
@@ -821,6 +821,8 @@
   },
   "layers": {
     "melody": [
+      "voices",
+      "choir",
       "soft lead",
       "piano",
       "rhodes",
@@ -864,6 +866,8 @@
     ],
     "improv": [
       "bell",
+      "voices",
+      "choir",
       "piano",
       "rhodes",
       "fm piano",

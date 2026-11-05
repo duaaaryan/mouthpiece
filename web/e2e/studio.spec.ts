@@ -268,7 +268,7 @@ test("New variation asks Claude for a fresh arrangement, and undo brings the old
   await expect(page.getByTestId("reply")).toContainText("cello");
   await expect(page.getByLabel("Melody instrument")).toHaveValue("cello");
   await page.getByTestId("reply").getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByLabel("Melody instrument")).toHaveValue("soft lead");
+  await expect(page.getByLabel("Melody instrument")).toHaveValue("voices");
 });
 
 test("the microphone path records on the grid and lands notes", async ({ page }) => {
