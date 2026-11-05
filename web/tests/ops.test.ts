@@ -55,6 +55,17 @@ describe("edit operations", () => {
     expect(findLayer(loop, "melody")!.notes).toEqual(findLayer(start, "melody")!.notes);
   });
 
+  it("lets Claude pick a sound before writing the part", () => {
+    const loop = run(melodyLoop(), { op: "set_instrument", layer: "chords", instrument: "organ" }, { op: "add_chords", degrees: [0] });
+    expect(findLayer(loop, "chords")!.instrument).toBe("organ");
+    expect(findLayer(loop, "chords")!.notes.length).toBeGreaterThan(0);
+  });
+
+  it("ignores an octave shift on a track that does not exist", () => {
+    const start = melodyLoop();
+    expect(run(start, { op: "shift_octave", layer: "bass", octaves: 1 }).layers).toEqual(start.layers);
+  });
+
   describe("write_notes", () => {
     const note = (pitch: number, start: number, duration = 1, velocity = 0.8) => ({ pitch, start, duration, velocity });
 
@@ -94,7 +105,6 @@ describe("edit operations", () => {
     [{ op: "transpose", semitones: 0.5 }, /whole number/],
     [{ op: "transpose", semitones: 40 }, /whole number/],
     [{ op: "set_instrument", layer: "melody", instrument: "kazoo" }, /not an instrument/],
-    [{ op: "shift_octave", layer: "bass", octaves: 1 }, /no bass layer/],
     [{ op: "set_dynamics", factor: 50 }, /Dynamics/],
     [{ op: "add_chords", degrees: [] }, /at least one/],
     [{ op: "add_chords", degrees: [9] }, /Chord degree/],

@@ -183,7 +183,7 @@ export function applyOp(loop: Loop, op: EditOp): Loop {
     case "shift_octave": {
       needInteger(op.octaves, -2, 2, "Octave shift");
       const layer = findLayer(loop, op.layer);
-      if (!layer) throw new EditRejected(`There is no ${op.layer} layer yet.`);
+      if (!layer) return loop;
       const notes = layer.notes.map((n) => ({ ...n, pitch: n.pitch + 12 * op.octaves }));
       return withLayer(loop, op.layer, notes);
     }
@@ -191,9 +191,8 @@ export function applyOp(loop: Loop, op: EditOp): Loop {
       if (!INSTRUMENTS[op.layer].includes(op.instrument)) {
         throw new EditRejected(`${op.instrument} is not an instrument for ${op.layer}.`);
       }
-      const layer = findLayer(loop, op.layer);
-      if (!layer) throw new EditRejected(`There is no ${op.layer} layer yet.`);
-      return withLayer(loop, op.layer, layer.notes, op.instrument);
+      // Claude may pick a sound before writing the part, so this can come first.
+      return withLayer(loop, op.layer, findLayer(loop, op.layer)?.notes ?? [], op.instrument);
     }
     case "set_style":
       return setStyle(loop, op.style);
