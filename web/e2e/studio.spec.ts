@@ -143,6 +143,11 @@ test("a rejected or unknown edit leaves the loop alone", async ({ page }) => {
 });
 
 test("with no API key the app says how to turn AI on", async ({ page }) => {
+  await page.route("**/api/edit", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { ready: false } })
+      : route.fulfill({ status: 503, json: { error: "AI edits are off. Add ANTHROPIC_API_KEY to web/.env.local and restart the app." } }),
+  );
   await page.goto("/");
   await expect(page.getByTestId("ai-status")).toContainText("no API key");
   await page.getByLabel("Describe an edit").fill("improvise something");
