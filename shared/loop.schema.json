@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mouthpiece/loop.schema.json",
+  "title": "Loop",
+  "description": "The one data format shared by the web app, the audio service and the evals. Times are in beats, so tempo changes never move notes on the grid.",
+  "type": "object",
+  "required": ["name", "bpm", "bars", "key", "style", "layers"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string" },
+    "createdAt": { "type": "string" },
+    "name": { "type": "string" },
+    "bpm": { "type": "number", "minimum": 40, "maximum": 240 },
+    "bars": { "enum": [1, 2, 4, 8] },
+    "key": {
+      "type": "object",
+      "required": ["tonic", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "tonic": { "enum": ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] },
+        "mode": { "enum": ["major", "minor"] }
+      }
+    },
+    "style": { "enum": ["none", "lofi", "house", "pop", "hiphop"] },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "instrument", "muted", "notes"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "enum": ["melody", "bass", "chords", "drums"] },
+          "instrument": { "type": "string" },
+          "muted": { "type": "boolean" },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["pitch", "start", "duration", "velocity"],
+              "additionalProperties": false,
+              "properties": {
+                "pitch": { "type": "integer", "minimum": 0, "maximum": 127, "description": "MIDI note. Drums use GM: 36 kick, 38 snare, 42 closed hat." },
+                "start": { "type": "number", "minimum": 0, "description": "Beats from loop start, on a 1/16 grid (0.25)." },
+                "duration": { "type": "number", "exclusiveMinimum": 0, "description": "Beats." },
+                "velocity": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
