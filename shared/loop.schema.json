@@ -30,7 +30,7 @@
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string" },
-          "kind": { "enum": ["melody", "bass", "chords", "drums"] },
+          "kind": { "enum": ["melody", "improv", "chords", "bass", "drums"] },
           "instrument": { "type": "string" },
           "muted": { "type": "boolean" },
           "notes": {

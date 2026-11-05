@@ -1,38 +1,56 @@
 import { z } from "zod";
-import { bassNotes, chordNotes, harmonize } from "./chords";
+import { chordNotes } from "./chords";
 import {
   findLayer,
+  GRID,
+  HAT,
   INSTRUMENTS,
-  LoopSchema,
+  KICK,
   LAYER_KINDS,
+  LoopSchema,
   MODES,
   musicalViolations,
+  scaleClasses,
   scaleSteps,
+  SNARE,
   STYLES,
   TONICS,
+  totalBeats,
   withLayer,
   type Key,
   type Layer,
+  type LayerKind,
   type Loop,
+  type Note,
 } from "./loop";
-import { drumPattern, restyle, STYLE_PRESETS } from "./styles";
+import { STYLE_INSTRUMENTS } from "./styles";
 
-const Melodic = z.enum(["melody", "bass", "chords"]);
+const Pitched = z.enum(["melody", "improv", "bass", "chords"]);
+const MAX_NOTES = 256;
 
-// Claude picks from this list. It never sends notes, which is why it cannot write
-// anything off-key or off-grid. Ranges are checked in applyOp so the bad value can be named.
+// Claude composes through these. Ranges are checked in applyOp so a bad value can be named.
 export const EditOpSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("set_tempo"), bpm: z.number() }),
   z.strictObject({ op: z.literal("set_feel"), feel: z.enum(["half", "double"]) }),
   z.strictObject({ op: z.literal("change_mode"), mode: z.enum(MODES) }),
   z.strictObject({ op: z.literal("transpose"), semitones: z.number() }),
-  z.strictObject({ op: z.literal("shift_octave"), layer: Melodic, octaves: z.number() }),
+  z.strictObject({ op: z.literal("shift_octave"), layer: Pitched, octaves: z.number() }),
   z.strictObject({ op: z.literal("set_instrument"), layer: z.enum(LAYER_KINDS), instrument: z.string() }),
   z.strictObject({ op: z.literal("set_style"), style: z.enum(STYLES) }),
   z.strictObject({ op: z.literal("set_dynamics"), factor: z.number() }),
-  z.strictObject({ op: z.literal("add_chords"), degrees: z.array(z.number()).nullable() }),
-  z.strictObject({ op: z.literal("add_bass") }),
-  z.strictObject({ op: z.literal("add_drums") }),
+  z.strictObject({ op: z.literal("add_chords"), degrees: z.array(z.number()) }),
+  z.strictObject({
+    op: z.literal("write_notes"),
+    layer: z.enum(LAYER_KINDS),
+    notes: z.array(
+      z.strictObject({
+        pitch: z.number(),
+        start: z.number(),
+        duration: z.number(),
+        velocity: z.number(),
+      }),
+    ),
+  }),
 ]);
 
 export const EditPlanSchema = z.strictObject({
@@ -90,8 +108,55 @@ function transpose(loop: Loop, semitones: number): Loop {
 
 function setStyle(loop: Loop, style: Loop["style"]): Loop {
   if (style === "none") return { ...loop, style };
-  const styled = { ...mapNotes(loop, (layer) => restyle(layer, style)), style };
-  return { ...styled, bpm: STYLE_PRESETS[style].bpm };
+  const palette = STYLE_INSTRUMENTS[style];
+  return {
+    ...mapNotes(loop, (layer) => ({ ...layer, instrument: palette[layer.kind] ?? layer.instrument })),
+    style,
+  };
+}
+
+function nearestScaleTone(pitch: number, key: Key): number {
+  const classes = scaleClasses(key);
+  for (let distance = 0; distance < 7; distance += 1) {
+    if (classes.has((pitch - distance + 120) % 12)) return pitch - distance;
+    if (classes.has((pitch + distance) % 12)) return pitch + distance;
+  }
+  return pitch;
+}
+
+const toGrid = (beats: number) => Math.round(beats / GRID) * GRID;
+
+/**
+ * Claude's notes are a draft: timing lands on the grid and pitches land in key, the same way
+ * a sung take does. Values that make no musical sense reject the whole edit.
+ */
+function fitNotes(loop: Loop, kind: LayerKind, drafts: Note[]): Note[] {
+  if (drafts.length > MAX_NOTES) throw new EditRejected(`That edit wrote ${drafts.length} notes, over the ${MAX_NOTES} limit.`);
+  const end = totalBeats(loop);
+  const seen = new Set<string>();
+  const notes: Note[] = [];
+  for (const draft of drafts) {
+    const { pitch, start, duration, velocity } = draft;
+    if (![pitch, start, duration, velocity].every(Number.isFinite) || !Number.isInteger(pitch)) {
+      throw new EditRejected("That edit wrote a note with an invalid value.");
+    }
+    if (pitch < 12 || pitch > 115) throw new EditRejected(`Pitch ${pitch} is outside the playable range.`);
+    if (kind === "drums" && ![KICK, SNARE, HAT].includes(pitch)) {
+      throw new EditRejected(`Pitch ${pitch} is not a kick, snare or hat.`);
+    }
+    const at = toGrid(start);
+    if (at < 0 || at >= end) continue;
+    const fitted = {
+      pitch: kind === "drums" ? pitch : nearestScaleTone(pitch, loop.key),
+      start: at,
+      duration: Math.min(Math.max(GRID, toGrid(duration)), end - at),
+      velocity: Math.min(1, Math.max(0.1, velocity)),
+    };
+    const id = `${fitted.pitch}@${fitted.start}`;
+    if (!seen.has(id)) notes.push(fitted);
+    seen.add(id);
+  }
+  return notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
 }
 
 function needInteger(value: number, low: number, high: number, label: string): void {
@@ -144,15 +209,12 @@ export function applyOp(loop: Loop, op: EditOp): Loop {
         })),
       }));
     case "add_chords": {
-      const degrees = op.degrees ?? harmonize(loop);
-      if (degrees.length === 0) throw new EditRejected("A chord progression needs at least one chord.");
-      degrees.forEach((degree) => needInteger(degree, 0, 6, "Chord degree"));
-      return withLayer(loop, "chords", chordNotes(loop.key, degrees, loop.bars));
+      if (op.degrees.length === 0) throw new EditRejected("A chord progression needs at least one chord.");
+      op.degrees.forEach((degree) => needInteger(degree, 0, 6, "Chord degree"));
+      return withLayer(loop, "chords", chordNotes(loop.key, op.degrees, loop.bars));
     }
-    case "add_bass":
-      return withLayer(loop, "bass", bassNotes(loop.key, harmonize(loop), loop.bars));
-    case "add_drums":
-      return withLayer(loop, "drums", drumPattern(loop.style, loop.bars));
+    case "write_notes":
+      return withLayer(loop, op.layer, fitNotes(loop, op.layer, op.notes));
   }
 }
 

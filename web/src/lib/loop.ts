@@ -3,7 +3,7 @@ import { z } from "zod";
 export const TONICS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
 export const MODES = ["major", "minor"] as const;
 export const STYLES = ["none", "lofi", "house", "pop", "hiphop"] as const;
-export const LAYER_KINDS = ["melody", "bass", "chords", "drums"] as const;
+export const LAYER_KINDS = ["melody", "improv", "chords", "bass", "drums"] as const;
 
 export const GRID = 0.25;
 export const BEATS_PER_BAR = 4;
@@ -49,6 +49,7 @@ export type Style = Loop["style"];
 
 export const DEFAULT_INSTRUMENT: Record<LayerKind, string> = {
   melody: "soft lead",
+  improv: "bell",
   bass: "sub",
   chords: "warm pad",
   drums: "kit",
@@ -56,6 +57,7 @@ export const DEFAULT_INSTRUMENT: Record<LayerKind, string> = {
 
 export const INSTRUMENTS: Record<LayerKind, string[]> = {
   melody: ["soft lead", "rhodes", "pluck", "bell"],
+  improv: ["bell", "pluck", "rhodes", "soft lead"],
   bass: ["sub", "round", "saw"],
   chords: ["warm pad", "rhodes", "organ"],
   drums: ["kit"],
@@ -65,7 +67,7 @@ export function emptyLoop(): Loop {
   return {
     name: "Untitled loop",
     bpm: 100,
-    bars: 2,
+    bars: 4,
     key: { tonic: "A", mode: "minor" },
     style: "none",
     layers: [],
@@ -93,7 +95,7 @@ export function findLayer(loop: Loop, kind: LayerKind): Layer | undefined {
   return loop.layers.find((layer) => layer.kind === kind);
 }
 
-/** Replaces the layer of that kind, or adds it, keeping melody/chords/bass/drums order. */
+/** Replaces the layer of that kind, or adds it, keeping track order. */
 export function withLayer(loop: Loop, kind: LayerKind, notes: Note[], instrument?: string): Loop {
   const existing = findLayer(loop, kind);
   const layer: Layer = {
@@ -103,9 +105,8 @@ export function withLayer(loop: Loop, kind: LayerKind, notes: Note[], instrument
     muted: existing?.muted ?? false,
     notes,
   };
-  const order: LayerKind[] = ["melody", "chords", "bass", "drums"];
   const layers = [...loop.layers.filter((l) => l.kind !== kind), layer];
-  layers.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  layers.sort((a, b) => LAYER_KINDS.indexOf(a.kind) - LAYER_KINDS.indexOf(b.kind));
   return { ...loop, layers };
 }
 

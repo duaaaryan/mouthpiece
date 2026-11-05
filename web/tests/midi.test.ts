@@ -5,7 +5,11 @@ import { loopToMidi, midiFileName, sharpsInKey } from "@/lib/midi";
 import { melodyLoop } from "./fixtures";
 
 const full = () =>
-  applyPlan(melodyLoop(), [{ op: "add_chords", degrees: null }, { op: "add_bass" }, { op: "add_drums" }]).loop;
+  applyPlan(melodyLoop(), [
+    { op: "add_chords", degrees: [0, 5] },
+    { op: "write_notes", layer: "bass", notes: [{ pitch: 45, start: 0, duration: 2, velocity: 0.8 }] },
+    { op: "write_notes", layer: "drums", notes: [{ pitch: 36, start: 0, duration: 0.25, velocity: 0.9 }] },
+  ]).loop;
 
 describe("MIDI export", () => {
   it("round-trips every note exactly", () => {

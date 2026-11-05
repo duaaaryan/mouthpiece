@@ -20,7 +20,8 @@ describe("edit operations", () => {
   });
 
   it("transposes notes and the key together, leaving drums alone", () => {
-    const start = run(melodyLoop("major"), { op: "add_drums" });
+    const drums = [{ pitch: 36, start: 0, duration: 0.25, velocity: 1 }];
+    const start = run(melodyLoop("major"), { op: "write_notes", layer: "drums", notes: drums });
     const loop = run(start, { op: "transpose", semitones: 2 });
     expect(loop.key.tonic).toBe("D");
     expect(findLayer(loop, "melody")!.notes[0].pitch).toBe(62);
@@ -40,16 +41,52 @@ describe("edit operations", () => {
     expect(loop.bpm).toBe(240);
   });
 
-  it("adds chords, bass and drums that obey the rules", () => {
-    const loop = run(melodyLoop(), { op: "add_chords", degrees: null }, { op: "add_bass" }, { op: "add_drums" });
-    expect(loop.layers.map((l) => l.kind)).toEqual(["melody", "chords", "bass", "drums"]);
+  it("repeats a chord progression to fill the loop", () => {
+    const loop = run({ ...melodyLoop(), bars: 4 }, { op: "add_chords", degrees: [0, 5] });
+    expect(findLayer(loop, "chords")!.notes).toHaveLength(12);
     expect(musicalViolations(loop)).toEqual([]);
   });
 
-  it("applies a style preset", () => {
-    const loop = run(melodyLoop(), { op: "set_style", style: "lofi" });
-    expect(loop.bpm).toBe(78);
+  it("changes the sound palette for a style, leaving tempo and notes to Claude", () => {
+    const start = melodyLoop();
+    const loop = run(start, { op: "set_style", style: "lofi" });
+    expect(loop.bpm).toBe(start.bpm);
     expect(findLayer(loop, "melody")!.instrument).toBe("rhodes");
+    expect(findLayer(loop, "melody")!.notes).toEqual(findLayer(start, "melody")!.notes);
+  });
+
+  describe("write_notes", () => {
+    const note = (pitch: number, start: number, duration = 1, velocity = 0.8) => ({ pitch, start, duration, velocity });
+
+    it("lets Claude write a new track", () => {
+      const loop = run(melodyLoop(), { op: "write_notes", layer: "improv", notes: [note(76, 0.5), note(72, 2)] });
+      expect(findLayer(loop, "improv")!.notes.map((n) => n.pitch)).toEqual([76, 72]);
+      expect(musicalViolations(loop)).toEqual([]);
+    });
+
+    it("lands stray drafts in key and on the grid", () => {
+      const loop = run(melodyLoop(), { op: "write_notes", layer: "improv", notes: [note(73, 0.31, 0.6)] });
+      expect(findLayer(loop, "improv")!.notes).toEqual([{ pitch: 72, start: 0.25, duration: 0.5, velocity: 0.8 }]);
+    });
+
+    it("trims notes to the loop and drops ones past its end", () => {
+      const loop = run(melodyLoop(), { op: "write_notes", layer: "improv", notes: [note(69, 7.5, 4), note(69, 8)] });
+      expect(findLayer(loop, "improv")!.notes).toEqual([note(69, 7.5, 0.5)]);
+    });
+
+    it("removes duplicates", () => {
+      const loop = run(melodyLoop(), { op: "write_notes", layer: "improv", notes: [note(69, 0), note(69, 0)] });
+      expect(findLayer(loop, "improv")!.notes).toHaveLength(1);
+    });
+
+    it.each<[string, EditOp, RegExp]>([
+      ["a fractional pitch", { op: "write_notes", layer: "improv", notes: [note(69.5, 0)] }, /invalid value/],
+      ["an unplayable pitch", { op: "write_notes", layer: "improv", notes: [note(127, 0)] }, /playable range/],
+      ["an unknown drum", { op: "write_notes", layer: "drums", notes: [note(49, 0)] }, /kick, snare or hat/],
+      ["too many notes", { op: "write_notes", layer: "improv", notes: Array.from({ length: 300 }, (_, i) => note(69, i)) }, /limit/],
+    ])("rejects %s", (_, op, message) => {
+      expect(() => applyOp(melodyLoop(), op)).toThrow(message);
+    });
   });
 
   it.each<[EditOp, RegExp]>([
@@ -69,11 +106,11 @@ describe("edit operations", () => {
 describe("applyPlan safety", () => {
   it("rejects operations outside the allowed list", () => {
     expect(() => applyPlan(melodyLoop(), [{ op: "delete_everything" }])).toThrow(EditRejected);
-    expect(() => applyPlan(melodyLoop(), [{ op: "set_notes", notes: [{ pitch: 61 }] }])).toThrow(EditRejected);
+    expect(() => applyPlan(melodyLoop(), [{ op: "add_samples" }])).toThrow(EditRejected);
   });
 
   it("rejects unknown fields rather than ignoring them", () => {
-    expect(() => applyPlan(melodyLoop(), [{ op: "add_bass", notes: [] }])).toThrow(EditRejected);
+    expect(() => applyPlan(melodyLoop(), [{ op: "set_tempo", bpm: 90, notes: [] }])).toThrow(EditRejected);
   });
 
   it("is all or nothing: a later bad op leaves the original untouched", () => {
@@ -96,12 +133,19 @@ describe("applyPlan safety", () => {
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const pick = <T,>(items: T[]) => items[Math.floor(random() * items.length)];
     const junk = [0, -1, 0.5, 1e9, NaN, Infinity, null, "x", [], {}, undefined];
-    const names = ["set_tempo", "set_feel", "change_mode", "transpose", "shift_octave", "set_instrument", "set_style", "set_dynamics", "add_chords", "add_bass", "add_drums", "nope"];
-    const fields = ["bpm", "feel", "mode", "semitones", "layer", "octaves", "instrument", "style", "factor", "degrees"];
-    const values = [...junk, "half", "major", "minor", "melody", "bass", "rhodes", "lofi", 7, 120, 1, -12, [0, 4], [99]];
+    const names = ["set_tempo", "set_feel", "change_mode", "transpose", "shift_octave", "set_instrument", "set_style", "set_dynamics", "add_chords", "write_notes", "nope"];
+    const fields = ["bpm", "feel", "mode", "semitones", "layer", "octaves", "instrument", "style", "factor", "degrees", "notes"];
+    const values = [...junk, "half", "major", "minor", "melody", "bass", "rhodes", "lofi", 7, 120, 1, -12, [0, 4], [99], [{ pitch: 61, start: 0.1, duration: 1, velocity: 1 }], [{ pitch: NaN, start: 0, duration: 1, velocity: 1 }]];
+    const valid = [
+      { op: "set_feel", feel: "half" },
+      { op: "transpose", semitones: 5 },
+      { op: "change_mode", mode: "major" },
+      { op: "write_notes", layer: "improv", notes: [{ pitch: 61, start: 0.1, duration: 1, velocity: 1 }] },
+    ];
     let accepted = 0;
     for (let trial = 0; trial < 2000; trial += 1) {
       const ops = Array.from({ length: 1 + Math.floor(random() * 4) }, () => {
+        if (random() < 0.4) return pick(valid);
         const op: Record<string, unknown> = { op: pick(names) };
         for (let i = 0; i < Math.floor(random() * 3); i += 1) op[pick(fields)] = pick(values);
         return op;

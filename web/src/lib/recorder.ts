@@ -6,6 +6,8 @@ export interface TakeOptions {
   countInBeats?: number;
   click?: boolean;
   onBeat?: (phase: "count" | "record", beat: number) => void;
+  /** Input level from 0 to 1, about 60 times a second, so a dead mic is obvious. */
+  onLevel?: (level: number) => void;
 }
 
 export interface Take {
@@ -26,9 +28,23 @@ function scheduleClick(ctx: AudioContext, at: number, accent: boolean): void {
   oscillator.stop(at + 0.06);
 }
 
+function watchLevel(ctx: AudioContext, source: AudioNode, onLevel?: (level: number) => void) {
+  if (!onLevel) return () => {};
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  source.connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  let frame = requestAnimationFrame(function tick() {
+    analyser.getFloatTimeDomainData(samples);
+    onLevel(Math.min(1, Math.max(...samples.map(Math.abs)) * 1.4));
+    frame = requestAnimationFrame(tick);
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
 /** Records one take on the grid: a bar of clicks, then exactly `bars` of audio. */
 export async function recordTake(options: TakeOptions): Promise<Take> {
-  const { bpm, bars, countInBeats = 4, click = true, onBeat } = options;
+  const { bpm, bars, countInBeats = 4, click = true, onBeat, onLevel } = options;
   const stream = await navigator.mediaDevices.getUserMedia({
     // Browser voice processing is built for calls and flattens pitch and transients.
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -42,6 +58,7 @@ export async function recordTake(options: TakeOptions): Promise<Take> {
     const blocks: { frame: number; samples: Float32Array }[] = [];
     capture.port.onmessage = ({ data }) => blocks.push(data);
     source.connect(capture);
+    const stopMeter = watchLevel(ctx, source, onLevel);
 
     const beatSeconds = 60 / bpm;
     const beats = bars * 4;
@@ -65,6 +82,7 @@ export async function recordTake(options: TakeOptions): Promise<Take> {
     await new Promise((resolve) => {
       timers.push(setTimeout(resolve, (takeStart + seconds - ctx.currentTime) * 1000 + 60));
     });
+    stopMeter();
     source.disconnect();
     timers.forEach(clearTimeout);
 
