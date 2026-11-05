@@ -1,46 +1,82 @@
 import { readFile } from "node:fs/promises";
 import { Midi } from "@tonejs/midi";
 import { expect, test, type Page } from "@playwright/test";
+import { applyPlan, type EditOp } from "../src/lib/ops";
 
 const SHOTS = process.env.SHOTS_DIR;
+
+// The browser never sees Claude, so these stand in for its replies. The server route has its
+// own tests, and the plan still runs through the real validator here.
+type Plan = { ops: EditOp[]; explanation: string };
+
+async function fakeClaude(page: Page, plans: Record<string, Plan>) {
+  await page.route("**/api/edit", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { ready: true } });
+    const { loop, instruction } = route.request().postDataJSON();
+    const match = Object.entries(plans).find(([text]) => instruction.includes(text));
+    if (!match) return route.fulfill({ json: { loop, ops: [], explanation: "That is outside what I can do to a loop." } });
+    try {
+      return route.fulfill({ json: { ...applyPlan(loop, match[1].ops), explanation: match[1].explanation } });
+    } catch (error) {
+      return route.fulfill({ status: 422, json: { error: (error as Error).message } });
+    }
+  });
+}
+
+const LICK = [
+  { pitch: 76, start: 1, duration: 0.5, velocity: 0.8 },
+  { pitch: 74, start: 1.5, duration: 0.5, velocity: 0.7 },
+  { pitch: 72, start: 3, duration: 1, velocity: 0.8 },
+  { pitch: 81, start: 5, duration: 0.75, velocity: 0.9 },
+  { pitch: 79, start: 5.75, duration: 0.25, velocity: 0.6 },
+  { pitch: 76, start: 6, duration: 1.5, velocity: 0.7 },
+];
 
 async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 }
 
-function sampleButton(page: Page, heading: string) {
-  return page.locator("article", { hasText: heading }).getByRole("button", { name: "Use sample" });
+function sampleButton(page: Page, kind: string) {
+  return page.getByTestId(`track-${kind}`).getByRole("button", { name: "Use sample take" });
 }
 
-function recordButton(page: Page, heading: string) {
-  return page.locator("article", { hasText: heading }).getByRole("button", { name: "Record" });
+function recordButton(page: Page, kind: string) {
+  return page.getByTestId(`track-${kind}`).getByRole("button", { name: "Record" });
 }
 
 test("sample takes become a loop that edits, plays and exports", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await fakeClaude(page, {
+    "Add chords": { ops: [{ op: "add_chords", degrees: [0, 3] }], explanation: "Am under the opening, then a lift to Dm." },
+    "Improvise": { ops: [{ op: "write_notes", layer: "improv", notes: LICK }], explanation: "Answered each phrase in the gaps." },
+    "lo-fi": { ops: [{ op: "set_style", style: "lofi" }, { op: "set_tempo", bpm: 78 }], explanation: "Slowed it down and moved to keys." },
+  });
   await page.goto("/");
   await shot(page, "01-empty");
 
   const started = Date.now();
-  await sampleButton(page, "Hum a melody").click();
-  const melody = page.getByTestId("layer-melody");
+  await sampleButton(page, "melody").click();
+  const melody = page.getByTestId("track-melody");
   await expect(melody.getByTestId("note").first()).toBeVisible();
   console.log(`melody loop ready in ${Date.now() - started} ms`);
-  await expect(page.getByTestId("status")).toContainText("In key");
+  await expect(page.getByTestId("key-warning")).toHaveCount(0);
 
-  await sampleButton(page, "Beatbox a beat").click();
-  await expect(page.getByTestId("layer-drums").getByTestId("hit").first()).toBeVisible();
-  await sampleButton(page, "Sing a bassline").click();
-  await expect(page.getByTestId("layer-bass").getByTestId("note").first()).toBeVisible();
+  await sampleButton(page, "drums").click();
+  await expect(page.getByTestId("track-drums").getByTestId("hit").first()).toBeVisible();
+  await sampleButton(page, "bass").click();
+  await expect(page.getByTestId("track-bass").getByTestId("note").first()).toBeVisible();
   await shot(page, "02-transcribed");
 
-  await page.getByRole("button", { name: "add chords", exact: true }).click();
-  await expect(page.getByTestId("layer-chords").getByTestId("note").first()).toBeVisible();
+  await page.getByTestId("track-chords").getByRole("button", { name: "Add chords" }).click();
+  await expect(page.getByTestId("track-chords").getByTestId("note").first()).toBeVisible();
+  await expect(page.getByTestId("track-chords")).toContainText("Am");
+  await page.getByTestId("track-improv").getByRole("button", { name: "Improvise" }).click();
+  await expect(page.getByTestId("track-improv").getByTestId("note")).toHaveCount(LICK.length);
   await page.getByLabel("Describe an edit").fill("make it lo-fi");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByLabel("Edit history")).toContainText("Lo-fi");
-  await expect(page.getByTestId("status")).toContainText("In key");
+  await expect(page.getByTestId("result")).toContainText("moved to keys");
+  await expect(page.getByTestId("key-warning")).toHaveCount(0);
   await expect(page.getByLabel("Tempo")).toHaveValue("78");
 
   await page.getByRole("button", { name: "Play" }).click();
@@ -58,7 +94,7 @@ test("sample takes become a loop that edits, plays and exports", async ({ page }
   expect(download.suggestedFilename()).toBe("untitled-loop-78bpm.mid");
   const path = await download.path();
   const midi = new Midi(await readFile(path));
-  expect(midi.tracks.map((track) => track.name)).toEqual(["melody", "chords", "bass", "drums"]);
+  expect(midi.tracks.map((track) => track.name)).toEqual(["melody", "improv", "chords", "bass", "drums"]);
   expect(midi.header.tempos[0].bpm).toBeCloseTo(78, 1);
   if (SHOTS) await download.saveAs(`${SHOTS}/export.mid`);
   expect(errors).toEqual([]);
@@ -67,20 +103,20 @@ test("sample takes become a loop that edits, plays and exports", async ({ page }
 test("the microphone path records on the grid and lands notes", async ({ page }) => {
   await page.goto("/");
   const started = Date.now();
-  await recordButton(page, "Hum a melody").click();
-  await expect(page.getByRole("status")).toContainText(/Get ready|Recording/);
+  await recordButton(page, "melody").click();
+  await expect(page.getByTestId("track-melody").getByRole("status")).toContainText(/Count-in|Recording/);
   if (SHOTS) {
     await page.waitForTimeout(900);
     await shot(page, "04-recording");
   }
-  await expect(page.getByTestId("layer-melody").getByTestId("note").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("track-melody").getByTestId("note").first()).toBeVisible({ timeout: 30_000 });
   console.log(`mic take to playable loop in ${Date.now() - started} ms`);
 });
 
 test("hand edits work and undo restores them", async ({ page }) => {
   await page.goto("/");
-  await sampleButton(page, "Beatbox a beat").click();
-  const hits = page.getByTestId("layer-drums").getByTestId("hit");
+  await sampleButton(page, "drums").click();
+  const hits = page.getByTestId("track-drums").getByTestId("hit");
   await expect(hits.first()).toBeVisible();
   const before = await hits.count();
   await hits.first().click();
@@ -90,28 +126,37 @@ test("hand edits work and undo restores them", async ({ page }) => {
 });
 
 test("a rejected or unknown edit leaves the loop alone", async ({ page }) => {
+  await fakeClaude(page, { "9000": { ops: [{ op: "set_tempo", bpm: 9000 }], explanation: "Very fast." } });
   await page.goto("/");
-  await sampleButton(page, "Hum a melody").click();
-  const notes = page.getByTestId("layer-melody").getByTestId("note");
+  await sampleButton(page, "melody").click();
+  const notes = page.getByTestId("track-melody").getByTestId("note");
   await expect(notes.first()).toBeVisible();
   const before = await notes.count();
   await page.getByLabel("Describe an edit").fill("order me a pizza");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByLabel("Edit history")).toContainText("I can change");
+  await expect(page.getByTestId("result")).toContainText("outside what I can do");
   await expect(notes).toHaveCount(before);
   await page.getByLabel("Describe an edit").fill("set the tempo to 9000 bpm");
   await page.getByRole("button", { name: "Apply" }).click();
-  await expect(page.getByLabel("Edit history")).toContainText("Tempo must be");
+  await expect(page.getByTestId("result")).toContainText("Tempo must be");
   await expect(page.getByLabel("Tempo")).toHaveValue("100");
+});
+
+test("with no API key the app says how to turn AI on", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("ai-status")).toContainText("no API key");
+  await page.getByLabel("Describe an edit").fill("improvise something");
+  await page.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByTestId("result")).toContainText("ANTHROPIC_API_KEY");
 });
 
 test("a saved loop can be reopened", async ({ page }) => {
   await page.goto("/");
-  await sampleButton(page, "Hum a melody").click();
+  await sampleButton(page, "melody").click();
   await expect(page.getByTestId("note").first()).toBeVisible();
   await page.getByLabel("Loop name").fill("Bus stop idea");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.locator(".notice")).toContainText("Saved");
+  await expect(page.getByTestId("result")).toContainText("Saved");
   await page.reload();
   await page.getByLabel("Open a saved loop").selectOption({ label: "Bus stop idea" });
   await expect(page.getByTestId("note").first()).toBeVisible();
@@ -120,6 +165,6 @@ test("a saved loop can be reopened", async ({ page }) => {
 test("a missing audio service gives a plain message", async ({ page }) => {
   await page.route("**/audio/transcribe/**", (route) => route.fulfill({ status: 502, body: "" }));
   await page.goto("/");
-  await sampleButton(page, "Hum a melody").click();
-  await expect(page.locator(".notice")).toContainText("audio service is not running");
+  await sampleButton(page, "melody").click();
+  await expect(page.getByTestId("result")).toContainText("audio service is not running");
 });
