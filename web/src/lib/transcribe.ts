@@ -5,6 +5,7 @@ export interface TranscribeReply {
   bars: 1 | 2 | 4 | 8;
   key?: Key;
   detected_key?: Key;
+  octaves_moved?: number;
   warnings: string[];
 }
 

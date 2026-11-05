@@ -16,7 +16,13 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from .drums import SR as DRUM_SR
 from .drums import transcribe_drums
-from .melody import SR, load_basic_pitch_model, to_bass_register, transcribe_melody
+from .melody import (
+    SR,
+    load_basic_pitch_model,
+    to_bass_register,
+    to_melody_register,
+    transcribe_melody,
+)
 from .music import parse_key
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -89,9 +95,14 @@ async def melody(
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Audio is larger than 25 MB.")
     result = transcribe_melody(read_audio(data, SR), bpm, parse_key(key), bars, engine, latency_ms)
-    notes = to_bass_register(result.notes) if layer == "bass" else result.notes
+    octaves = 0
+    if layer == "bass":
+        notes = to_bass_register(result.notes)
+    else:
+        notes, octaves = to_melody_register(result.notes)
     reply = {
         "notes": [n.to_dict() for n in notes],
+        "octaves_moved": octaves,
         "key": result.key.to_dict(),
         "detected_key": result.detected_key.to_dict(),
         "bars": result.bars,

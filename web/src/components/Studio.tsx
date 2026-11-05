@@ -41,6 +41,12 @@ const SAMPLE_BARS = 2;
 type Busy = { kind: LayerKind; phase: "count" | "record" | "transcribe"; beat: number } | null;
 interface Result { text: string; ops?: string[]; failed?: boolean }
 
+function octaveNote(octaves = 0): string {
+  if (octaves === 0) return "";
+  const count = Math.abs(octaves);
+  return ` Moved ${octaves > 0 ? "up" : "down"} ${count} octave${count > 1 ? "s" : ""} to sit in lead range.`;
+}
+
 export function Studio() {
   const [loop, setLoop] = useState<Loop>(emptyLoop);
   const [history, setHistory] = useState<Loop[]>([]);
@@ -135,7 +141,7 @@ export function Studio() {
     ));
     setResult(reply.warnings[0]
       ? { text: reply.warnings[0], failed: true }
-      : { text: `Added ${reply.notes.length} ${kind === "drums" ? "hits" : "notes"} to ${kind}.` });
+      : { text: `Added ${reply.notes.length} ${kind === "drums" ? "hits" : "notes"} to ${kind}.${octaveNote(reply.octaves_moved)}` });
   };
 
   /** A first take can set the key. Once other pitched tracks exist, new takes must fit them. */
