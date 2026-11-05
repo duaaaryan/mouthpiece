@@ -1,7 +1,7 @@
 import { Midi } from "@tonejs/midi";
 import { describe, expect, it } from "vitest";
 import { applyPlan } from "@/lib/ops";
-import { keySignatureName, loopToMidi, midiFileName } from "@/lib/midi";
+import { loopToMidi, midiFileName, sharpsInKey } from "@/lib/midi";
 import { melodyLoop } from "./fixtures";
 
 const full = () =>
@@ -33,13 +33,15 @@ describe("MIDI export", () => {
   });
 
   it.each([
-    [{ tonic: "E", mode: "minor" }, "G"],
-    [{ tonic: "A#", mode: "major" }, "Bb"],
-    [{ tonic: "F#", mode: "minor" }, "A"],
-    [{ tonic: "D", mode: "major" }, "D"],
-  ] as const)("writes the signature of %j as %s sharps or flats", (key, name) => {
-    expect(keySignatureName(key)).toBe(name);
-    expect(new Midi(loopToMidi({ ...full(), key })).header.keySignatures[0].key).toBe(name);
+    [{ tonic: "E", mode: "minor" }, 1, "G"],
+    [{ tonic: "A#", mode: "major" }, -2, "Bb"],
+    [{ tonic: "F#", mode: "minor" }, 3, "A"],
+    [{ tonic: "D", mode: "major" }, 2, "D"],
+    [{ tonic: "C", mode: "major" }, 0, "C"],
+  ] as const)("writes %j with %i sharps", (key, sharps, name) => {
+    expect(sharpsInKey(key)).toBe(sharps);
+    const read = new Midi(loopToMidi({ ...full(), key })).header.keySignatures[0];
+    expect(read).toMatchObject({ key: name, scale: key.mode });
   });
 
   it("puts drums on channel 10", () => {

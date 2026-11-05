@@ -1,222 +1,283 @@
 {
-  "clips": 6,
+  "clips": 30,
+  "seed_base": 5000,
   "melody": {
-    "clean / pyin / key given": {
-      "correct": 44,
-      "truth": 46,
-      "found": 44,
-      "precision": 1.0,
-      "recall": 0.957,
-      "f1": 0.978,
-      "key_accuracy": 0.167,
-      "seconds_per_clip": 0.668
-    },
-    "clean / pyin / key detected": {
-      "correct": 41,
-      "truth": 46,
-      "found": 44,
-      "precision": 0.932,
-      "recall": 0.891,
-      "f1": 0.911,
-      "key_accuracy": 0.167,
-      "seconds_per_clip": 0.545
-    },
-    "clean / basic-pitch / key given": {
-      "correct": 46,
-      "truth": 46,
-      "found": 46,
+    "clean / hybrid / key given": {
+      "correct": 243,
+      "truth": 243,
+      "found": 243,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
-      "key_accuracy": 0.333,
-      "seconds_per_clip": 0.241
+      "key_accuracy": 0.633,
+      "seconds_per_clip": 0.717
+    },
+    "clean / hybrid / key detected": {
+      "correct": 243,
+      "truth": 243,
+      "found": 243,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "key_accuracy": 0.633,
+      "seconds_per_clip": 0.644
+    },
+    "clean / basic-pitch / key given": {
+      "correct": 243,
+      "truth": 243,
+      "found": 243,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "key_accuracy": 0.633,
+      "seconds_per_clip": 0.027
     },
     "clean / basic-pitch / key detected": {
-      "correct": 43,
-      "truth": 46,
-      "found": 46,
-      "precision": 0.935,
-      "recall": 0.935,
-      "f1": 0.935,
-      "key_accuracy": 0.333,
-      "seconds_per_clip": 0.026
-    },
-    "typical / pyin / key given": {
-      "correct": 42,
-      "truth": 46,
-      "found": 42,
+      "correct": 243,
+      "truth": 243,
+      "found": 243,
       "precision": 1.0,
-      "recall": 0.913,
-      "f1": 0.955,
-      "key_accuracy": 0.167,
-      "seconds_per_clip": 0.554
+      "recall": 1.0,
+      "f1": 1.0,
+      "key_accuracy": 0.633,
+      "seconds_per_clip": 0.027
     },
-    "typical / pyin / key detected": {
-      "correct": 39,
-      "truth": 46,
-      "found": 42,
-      "precision": 0.929,
-      "recall": 0.848,
-      "f1": 0.886,
-      "key_accuracy": 0.167,
-      "seconds_per_clip": 0.543
+    "clean / pyin / key given": {
+      "correct": 243,
+      "truth": 243,
+      "found": 287,
+      "precision": 0.847,
+      "recall": 1.0,
+      "f1": 0.917,
+      "key_accuracy": 0.667,
+      "seconds_per_clip": 0.597
+    },
+    "clean / pyin / key detected": {
+      "correct": 243,
+      "truth": 243,
+      "found": 287,
+      "precision": 0.847,
+      "recall": 1.0,
+      "f1": 0.917,
+      "key_accuracy": 0.667,
+      "seconds_per_clip": 0.604
+    },
+    "typical / hybrid / key given": {
+      "correct": 234,
+      "truth": 243,
+      "found": 279,
+      "precision": 0.839,
+      "recall": 0.963,
+      "f1": 0.897,
+      "key_accuracy": 0.567,
+      "seconds_per_clip": 0.645
+    },
+    "typical / hybrid / key detected": {
+      "correct": 227,
+      "truth": 243,
+      "found": 279,
+      "precision": 0.814,
+      "recall": 0.934,
+      "f1": 0.87,
+      "key_accuracy": 0.567,
+      "seconds_per_clip": 0.635
     },
     "typical / basic-pitch / key given": {
-      "correct": 46,
-      "truth": 46,
-      "found": 100,
-      "precision": 0.46,
-      "recall": 1.0,
-      "f1": 0.63,
-      "key_accuracy": 0.167,
-      "seconds_per_clip": 0.024
+      "correct": 235,
+      "truth": 243,
+      "found": 279,
+      "precision": 0.842,
+      "recall": 0.967,
+      "f1": 0.9,
+      "key_accuracy": 0.567,
+      "seconds_per_clip": 0.027
     },
     "typical / basic-pitch / key detected": {
-      "correct": 43,
-      "truth": 46,
-      "found": 100,
-      "precision": 0.43,
-      "recall": 0.935,
-      "f1": 0.589,
-      "key_accuracy": 0.167,
-      "seconds_per_clip": 0.025
+      "correct": 233,
+      "truth": 243,
+      "found": 279,
+      "precision": 0.835,
+      "recall": 0.959,
+      "f1": 0.893,
+      "key_accuracy": 0.567,
+      "seconds_per_clip": 0.027
     },
-    "sloppy / pyin / key given": {
-      "correct": 27,
-      "truth": 46,
-      "found": 46,
-      "precision": 0.587,
-      "recall": 0.587,
-      "f1": 0.587,
-      "key_accuracy": 0.333,
-      "seconds_per_clip": 0.56
+    "typical / pyin / key given": {
+      "correct": 238,
+      "truth": 243,
+      "found": 307,
+      "precision": 0.775,
+      "recall": 0.979,
+      "f1": 0.865,
+      "key_accuracy": 0.6,
+      "seconds_per_clip": 0.605
     },
-    "sloppy / pyin / key detected": {
-      "correct": 25,
-      "truth": 46,
-      "found": 46,
-      "precision": 0.543,
-      "recall": 0.543,
-      "f1": 0.543,
-      "key_accuracy": 0.333,
-      "seconds_per_clip": 0.541
+    "typical / pyin / key detected": {
+      "correct": 231,
+      "truth": 243,
+      "found": 307,
+      "precision": 0.752,
+      "recall": 0.951,
+      "f1": 0.84,
+      "key_accuracy": 0.6,
+      "seconds_per_clip": 0.603
+    },
+    "sloppy / hybrid / key given": {
+      "correct": 202,
+      "truth": 243,
+      "found": 300,
+      "precision": 0.673,
+      "recall": 0.831,
+      "f1": 0.744,
+      "key_accuracy": 0.367,
+      "seconds_per_clip": 0.647
+    },
+    "sloppy / hybrid / key detected": {
+      "correct": 180,
+      "truth": 243,
+      "found": 300,
+      "precision": 0.6,
+      "recall": 0.741,
+      "f1": 0.663,
+      "key_accuracy": 0.367,
+      "seconds_per_clip": 0.648
     },
     "sloppy / basic-pitch / key given": {
-      "correct": 39,
-      "truth": 46,
-      "found": 134,
-      "precision": 0.291,
-      "recall": 0.848,
-      "f1": 0.433,
-      "key_accuracy": 0.5,
-      "seconds_per_clip": 0.025
+      "correct": 170,
+      "truth": 243,
+      "found": 300,
+      "precision": 0.567,
+      "recall": 0.7,
+      "f1": 0.626,
+      "key_accuracy": 0.4,
+      "seconds_per_clip": 0.027
     },
     "sloppy / basic-pitch / key detected": {
-      "correct": 34,
-      "truth": 46,
-      "found": 134,
-      "precision": 0.254,
-      "recall": 0.739,
-      "f1": 0.378,
-      "key_accuracy": 0.5,
-      "seconds_per_clip": 0.026
+      "correct": 152,
+      "truth": 243,
+      "found": 300,
+      "precision": 0.507,
+      "recall": 0.626,
+      "f1": 0.56,
+      "key_accuracy": 0.4,
+      "seconds_per_clip": 0.028
+    },
+    "sloppy / pyin / key given": {
+      "correct": 205,
+      "truth": 243,
+      "found": 325,
+      "precision": 0.631,
+      "recall": 0.844,
+      "f1": 0.722,
+      "key_accuracy": 0.333,
+      "seconds_per_clip": 0.646
+    },
+    "sloppy / pyin / key detected": {
+      "correct": 175,
+      "truth": 243,
+      "found": 325,
+      "precision": 0.538,
+      "recall": 0.72,
+      "f1": 0.616,
+      "key_accuracy": 0.333,
+      "seconds_per_clip": 0.625
     }
   },
   "drums": {
     "clean": {
-      "correct": 58,
-      "truth": 88,
-      "found": 58,
+      "correct": 416,
+      "truth": 446,
+      "found": 416,
       "precision": 1.0,
-      "recall": 0.659,
-      "f1": 0.795,
+      "recall": 0.933,
+      "f1": 0.965,
       "kick": {
-        "correct": 17,
-        "truth": 32,
-        "found": 17,
+        "correct": 134,
+        "truth": 164,
+        "found": 134,
         "precision": 1.0,
-        "recall": 0.531,
-        "f1": 0.694
+        "recall": 0.817,
+        "f1": 0.899
       },
       "snare": {
-        "correct": 24,
-        "truth": 24,
-        "found": 24,
+        "correct": 120,
+        "truth": 120,
+        "found": 120,
         "precision": 1.0,
         "recall": 1.0,
         "f1": 1.0
       },
       "hat": {
-        "correct": 17,
-        "truth": 32,
-        "found": 17,
+        "correct": 162,
+        "truth": 162,
+        "found": 162,
         "precision": 1.0,
-        "recall": 0.531,
-        "f1": 0.694
+        "recall": 1.0,
+        "f1": 1.0
       }
     },
     "typical": {
-      "correct": 38,
-      "truth": 88,
-      "found": 38,
-      "precision": 1.0,
-      "recall": 0.432,
-      "f1": 0.603,
+      "correct": 424,
+      "truth": 446,
+      "found": 425,
+      "precision": 0.998,
+      "recall": 0.951,
+      "f1": 0.974,
       "kick": {
-        "correct": 1,
-        "truth": 32,
-        "found": 1,
-        "precision": 1.0,
-        "recall": 0.031,
-        "f1": 0.061
+        "correct": 142,
+        "truth": 164,
+        "found": 143,
+        "precision": 0.993,
+        "recall": 0.866,
+        "f1": 0.925
       },
       "snare": {
-        "correct": 24,
-        "truth": 24,
-        "found": 24,
+        "correct": 120,
+        "truth": 120,
+        "found": 120,
         "precision": 1.0,
         "recall": 1.0,
         "f1": 1.0
       },
       "hat": {
-        "correct": 13,
-        "truth": 32,
-        "found": 13,
+        "correct": 162,
+        "truth": 162,
+        "found": 162,
         "precision": 1.0,
-        "recall": 0.406,
-        "f1": 0.578
+        "recall": 1.0,
+        "f1": 1.0
       }
     },
     "sloppy": {
-      "correct": 35,
-      "truth": 88,
-      "found": 35,
+      "correct": 444,
+      "truth": 446,
+      "found": 444,
       "precision": 1.0,
-      "recall": 0.398,
-      "f1": 0.569,
+      "recall": 0.996,
+      "f1": 0.998,
       "kick": {
-        "correct": 0,
-        "truth": 32,
-        "found": 0,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0
+        "correct": 162,
+        "truth": 164,
+        "found": 162,
+        "precision": 1.0,
+        "recall": 0.988,
+        "f1": 0.994
       },
       "snare": {
-        "correct": 24,
-        "truth": 24,
-        "found": 24,
+        "correct": 120,
+        "truth": 120,
+        "found": 120,
         "precision": 1.0,
         "recall": 1.0,
         "f1": 1.0
       },
       "hat": {
-        "correct": 11,
-        "truth": 32,
-        "found": 11,
+        "correct": 162,
+        "truth": 162,
+        "found": 162,
         "precision": 1.0,
-        "recall": 0.344,
-        "f1": 0.512
+        "recall": 1.0,
+        "f1": 1.0
       }
     }
   }
