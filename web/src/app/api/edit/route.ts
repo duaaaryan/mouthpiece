@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     return NextResponse.json(await editLoop(body.data.loop, body.data.instruction));
   } catch (error) {
     if (error instanceof EditRejected || error instanceof PlanFailed) {
+      console.warn(`Edit refused: "${body.data.instruction}": ${error.message}`);
       return NextResponse.json({ error: error.message }, { status: 422 });
     }
     if (error instanceof Anthropic.RateLimitError) {
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     if (error instanceof Anthropic.APIError) {
       return NextResponse.json({ error: "Could not reach Claude. Your loop is unchanged." }, { status: 502 });
     }
+    console.error(`Edit failed: "${body.data.instruction}":`, error);
     throw error;
   }
 }

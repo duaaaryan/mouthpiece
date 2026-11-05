@@ -1,0 +1,437 @@
+{
+  "sampled": {
+    "piano": {
+      "label": "Grand piano",
+      "source": "acoustic_grand_piano",
+      "program": 0,
+      "octaves": [
+        1,
+        7
+      ],
+      "release": 0.9,
+      "reverb": 0.14
+    },
+    "rhodes": {
+      "label": "Electric piano",
+      "source": "electric_piano_1",
+      "program": 4,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 0.8,
+      "reverb": 0.14
+    },
+    "clavinet": {
+      "label": "Clavinet",
+      "source": "clavinet",
+      "program": 7,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 0.2,
+      "reverb": 0.06
+    },
+    "vibes": {
+      "label": "Vibraphone",
+      "source": "vibraphone",
+      "program": 11,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 1.2,
+      "reverb": 0.2
+    },
+    "marimba": {
+      "label": "Marimba",
+      "source": "marimba",
+      "program": 12,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.5,
+      "reverb": 0.14
+    },
+    "bell": {
+      "label": "Music box",
+      "source": "music_box",
+      "program": 10,
+      "octaves": [
+        4,
+        7
+      ],
+      "release": 1.2,
+      "reverb": 0.22
+    },
+    "kalimba": {
+      "label": "Kalimba",
+      "source": "kalimba",
+      "program": 108,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.6,
+      "reverb": 0.16
+    },
+    "pluck": {
+      "label": "Pizzicato strings",
+      "source": "pizzicato_strings",
+      "program": 45,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.3,
+      "reverb": 0.18
+    },
+    "nylon guitar": {
+      "label": "Nylon guitar",
+      "source": "acoustic_guitar_nylon",
+      "program": 24,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.5,
+      "reverb": 0.12,
+      "strum": 0.014
+    },
+    "steel guitar": {
+      "label": "Steel guitar",
+      "source": "acoustic_guitar_steel",
+      "program": 25,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.5,
+      "reverb": 0.12,
+      "strum": 0.014
+    },
+    "clean guitar": {
+      "label": "Clean electric guitar",
+      "source": "electric_guitar_clean",
+      "program": 27,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.4,
+      "reverb": 0.14,
+      "strum": 0.012
+    },
+    "trumpet": {
+      "label": "Trumpet",
+      "source": "trumpet",
+      "program": 56,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.2,
+      "reverb": 0.2
+    },
+    "sax": {
+      "label": "Alto sax",
+      "source": "alto_sax",
+      "program": 65,
+      "octaves": [
+        3,
+        5
+      ],
+      "release": 0.2,
+      "reverb": 0.18
+    },
+    "flute": {
+      "label": "Flute",
+      "source": "flute",
+      "program": 73,
+      "octaves": [
+        4,
+        6
+      ],
+      "release": 0.2,
+      "reverb": 0.2
+    },
+    "violin": {
+      "label": "Violin",
+      "source": "violin",
+      "program": 40,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.3,
+      "reverb": 0.22
+    },
+    "soft lead": {
+      "label": "Soft synth lead",
+      "source": "lead_6_voice",
+      "program": 85,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.3,
+      "reverb": 0.18
+    },
+    "saw lead": {
+      "label": "Saw synth lead",
+      "source": "lead_2_sawtooth",
+      "program": 81,
+      "octaves": [
+        3,
+        6
+      ],
+      "release": 0.15,
+      "reverb": 0.12
+    },
+    "warm pad": {
+      "label": "Warm pad",
+      "source": "pad_2_warm",
+      "program": 89,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 1.2,
+      "reverb": 0.26
+    },
+    "strings": {
+      "label": "String section",
+      "source": "string_ensemble_1",
+      "program": 48,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 0.8,
+      "reverb": 0.26
+    },
+    "choir": {
+      "label": "Choir",
+      "source": "choir_aahs",
+      "program": 52,
+      "octaves": [
+        3,
+        5
+      ],
+      "release": 0.8,
+      "reverb": 0.28
+    },
+    "brass": {
+      "label": "Brass section",
+      "source": "brass_section",
+      "program": 61,
+      "octaves": [
+        2,
+        5
+      ],
+      "release": 0.2,
+      "reverb": 0.18
+    },
+    "organ": {
+      "label": "Drawbar organ",
+      "source": "drawbar_organ",
+      "program": 16,
+      "octaves": [
+        2,
+        6
+      ],
+      "release": 0.1,
+      "reverb": 0.1
+    },
+    "round": {
+      "label": "Finger bass",
+      "source": "electric_bass_finger",
+      "program": 33,
+      "octaves": [
+        1,
+        4
+      ],
+      "release": 0.15,
+      "reverb": 0
+    },
+    "upright": {
+      "label": "Upright bass",
+      "source": "acoustic_bass",
+      "program": 32,
+      "octaves": [
+        1,
+        4
+      ],
+      "release": 0.2,
+      "reverb": 0.04
+    },
+    "slap": {
+      "label": "Slap bass",
+      "source": "slap_bass_1",
+      "program": 36,
+      "octaves": [
+        1,
+        4
+      ],
+      "release": 0.12,
+      "reverb": 0
+    },
+    "sub": {
+      "label": "Synth bass",
+      "source": "synth_bass_2",
+      "program": 39,
+      "octaves": [
+        1,
+        4
+      ],
+      "release": 0.1,
+      "reverb": 0
+    },
+    "saw": {
+      "label": "Saw bass",
+      "source": "lead_8_bass__lead",
+      "program": 87,
+      "octaves": [
+        1,
+        4
+      ],
+      "release": 0.1,
+      "reverb": 0
+    }
+  },
+  "layers": {
+    "melody": [
+      "soft lead",
+      "piano",
+      "rhodes",
+      "vibes",
+      "marimba",
+      "bell",
+      "kalimba",
+      "pluck",
+      "nylon guitar",
+      "clean guitar",
+      "trumpet",
+      "sax",
+      "flute",
+      "violin",
+      "saw lead"
+    ],
+    "improv": [
+      "bell",
+      "piano",
+      "rhodes",
+      "vibes",
+      "marimba",
+      "kalimba",
+      "pluck",
+      "nylon guitar",
+      "clean guitar",
+      "trumpet",
+      "sax",
+      "flute",
+      "violin",
+      "soft lead",
+      "saw lead"
+    ],
+    "chords": [
+      "warm pad",
+      "piano",
+      "rhodes",
+      "clavinet",
+      "strings",
+      "choir",
+      "brass",
+      "organ",
+      "nylon guitar",
+      "steel guitar",
+      "clean guitar"
+    ],
+    "bass": [
+      "sub",
+      "round",
+      "upright",
+      "slap",
+      "saw"
+    ],
+    "drums": [
+      "acoustic kit",
+      "electronic kit"
+    ]
+  },
+  "kit": {
+    "kick": {
+      "pitch": 36,
+      "pan": 0,
+      "seconds": 0.7,
+      "files": [
+        "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v3_rr1_Sum.wav",
+        "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v7_rr1_Sum.wav"
+      ]
+    },
+    "snare": {
+      "pitch": 38,
+      "pan": -0.08,
+      "seconds": 0.6,
+      "files": [
+        "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Hi/RopeSnare_hi_sn_Main_vl2_rr1.wav",
+        "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Hi/RopeSnare_hi_sn_Main_vl4_rr1.wav"
+      ]
+    },
+    "clap": {
+      "pitch": 39,
+      "pan": 0.1,
+      "seconds": 0.5,
+      "files": [
+        "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav",
+        "Idiophones/Struck Idiophones/Claps/Clap_rr3.wav"
+      ]
+    },
+    "hat": {
+      "pitch": 42,
+      "pan": 0.3,
+      "seconds": 0.25,
+      "files": [
+        "Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v2_rr1_Mid.wav",
+        "Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v4_rr1_Mid.wav"
+      ]
+    },
+    "open hat": {
+      "pitch": 46,
+      "pan": 0.3,
+      "seconds": 1.0,
+      "files": [
+        "Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitO_rr1_Mid.wav"
+      ]
+    },
+    "low tom": {
+      "pitch": 45,
+      "pan": 0.25,
+      "seconds": 1.0,
+      "files": [
+        "Membranophones/Struck Membranophones/Tom 2/Stick/TomL_HitS_v2_rr1_Mid.wav",
+        "Membranophones/Struck Membranophones/Tom 2/Stick/TomL_HitS_v4_rr1_Mid.wav"
+      ]
+    },
+    "high tom": {
+      "pitch": 50,
+      "pan": -0.2,
+      "seconds": 1.0,
+      "files": [
+        "Membranophones/Struck Membranophones/Tom 1/Stick/TomH_HitS_v2_rr1_Mid.wav",
+        "Membranophones/Struck Membranophones/Tom 1/Stick/TomH_HitS_v4_rr1_Mid.wav"
+      ]
+    },
+    "crash": {
+      "pitch": 49,
+      "pan": -0.35,
+      "seconds": 2.5,
+      "files": [
+        "Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_mf1.wav",
+        "Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_ff2.wav"
+      ]
+    }
+  }
+}

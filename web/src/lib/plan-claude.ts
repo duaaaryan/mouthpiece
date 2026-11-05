@@ -4,7 +4,7 @@ import { INSTRUMENTS, pitchName, type Layer, type Loop } from "./loop";
 import { EditPlanSchema, type EditPlan } from "./ops";
 
 export const MODEL = "claude-sonnet-5-5";
-const EFFORT = process.env.MOUTHPIECE_EDIT_EFFORT ?? "medium";
+const EFFORT = process.env.MOUTHPIECE_EDIT_EFFORT ?? "low";
 
 const SYSTEM = `You are the musical collaborator inside Mouthpiece. Producers hum an idea, and you
 help them grow it into a loop. Treat their requests as a session musician would: listen to what is
