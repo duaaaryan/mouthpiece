@@ -28,6 +28,9 @@ FMAX = 1050.0  # about C6
 MIN_RMS = 0.002  # below this the take is treated as silence
 OCTAVE_GHOSTS = {12, 19, 24}  # harmonics the polyphonic model reports as notes
 SAME_NOTE_SEMITONES = 0.75  # vibrato and drift inside this stay one note
+MIN_ONSETS_TO_FIT = 5
+ON_TIME_LOCKING = 0.35  # at or above this, the singer followed the click
+FIT_MARGIN = 0.4
 DIP_RATIO = 0.45  # level this far below its surroundings counts as a new attack
 
 
@@ -50,6 +53,7 @@ class Transcription:
     bars: int
     engine: str
     warnings: list[str] = field(default_factory=list)
+    sung_bpm: float | None = None
 
 
 @lru_cache(maxsize=1)
@@ -99,6 +103,33 @@ def _monophonic(
         if end - start > 0.04:
             kept.append((start, end, pitch, amp))
     return sorted(kept)
+
+
+def fit_singer_tempo(onsets: np.ndarray, bpm: float) -> tuple[float, float]:
+    """Finds the tempo and offset the singer really used, near the one they were asked for.
+
+    Nobody humming an idea locks to a click, and a 12% miss lands every note on the wrong
+    sixteenth. Each candidate is scored by how tightly onsets gather on one sixteenth-note
+    phase. The requested tempo wins unless it clearly fails, so on-time singers stay put.
+    """
+    if len(onsets) < MIN_ONSETS_TO_FIT:
+        return bpm, 0.0
+
+    def locking(candidate: float) -> complex:
+        period = 15 / candidate  # sixteenth note
+        return complex(np.mean(np.exp(2j * np.pi * onsets / period)))
+
+    if abs(locking(bpm)) >= ON_TIME_LOCKING:
+        return bpm, 0.0
+    candidates = bpm * np.arange(0.8, 1.2505, 0.0025)
+    strengths = np.array([abs(locking(c)) for c in candidates])
+    best = float(candidates[int(np.argmax(strengths))])
+    if strengths.max() < abs(locking(bpm)) + FIT_MARGIN:
+        return bpm, 0.0
+    period = 15 / best
+    offset = (np.angle(locking(best)) / (2 * np.pi) % 1) * period
+    # Choose the phase nearest to zero, so a late singer is not read as an early one.
+    return best, float(offset - period if offset > period / 2 else offset)
 
 
 def _basic_pitch_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
@@ -283,15 +314,18 @@ def transcribe_melody(
     peak = float(np.max(np.abs(y)))
     if peak > 0:
         y = y / peak * 0.9
-    latency_s = latency_ms / 1000
+    if engine not in ("basic-pitch", "pyin", "hybrid"):
+        raise ValueError(f"unknown engine: {engine}")
+    onsets = np.array([e[0] for e in _monophonic(_basic_pitch_events(y, bpm))])
+    grid_bpm, offset_s = fit_singer_tempo(onsets, bpm)
+    latency_s = latency_ms / 1000 + offset_s
+    bpm = grid_bpm
     if engine == "basic-pitch":
         raw = _basic_pitch_notes(y, bpm, latency_s)
     elif engine == "pyin":
         raw = _pyin_notes(y, bpm, latency_s)
-    elif engine == "hybrid":
-        raw = _hybrid_notes(y, bpm, latency_s)
     else:
-        raise ValueError(f"unknown engine: {engine}")
+        raw = _hybrid_notes(y, bpm, latency_s)
     if not raw:
         warnings.append("Heard sound but no clear pitch. Try humming a little louder.")
 
@@ -307,7 +341,9 @@ def transcribe_melody(
     clipped = [
         replace(n, duration=min(n.duration, limit - n.start)) for n in notes if n.start < limit
     ]
-    return Transcription(clipped, final_key, detected, final_bars, engine, warnings)
+    return Transcription(
+        clipped, final_key, detected, final_bars, engine, warnings, round(grid_bpm, 1)
+    )
 
 
 def to_bass_register(notes: list[Note]) -> list[Note]:

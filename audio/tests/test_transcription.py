@@ -7,7 +7,12 @@ import synth
 from transcription_eval import DRUMS, match
 
 from mouthpiece_audio.drums import HAT, KICK, SNARE, classify_hit, transcribe_drums
-from mouthpiece_audio.melody import _monophonic, to_bass_register, transcribe_melody
+from mouthpiece_audio.melody import (
+    _monophonic,
+    fit_singer_tempo,
+    to_bass_register,
+    transcribe_melody,
+)
 from mouthpiece_audio.music import Key, Note
 
 
@@ -93,3 +98,18 @@ def test_beatbox_silence_warns():
     result = transcribe_drums(np.zeros(22050), 100.0)
     assert result.notes == []
     assert result.warnings
+
+
+def test_singer_on_the_click_keeps_the_requested_tempo():
+    onsets = np.array([0.0, 0.6, 1.2, 1.5, 2.1, 2.4, 3.0, 3.6])
+    assert fit_singer_tempo(onsets, 100.0) == (100.0, 0.0)
+
+
+def test_singer_faster_than_the_click_is_fitted():
+    onsets = np.array([0.0, 0.6, 1.2, 1.5, 2.1, 2.4, 3.0, 3.6, 4.2, 4.8]) / 1.1
+    fitted, _ = fit_singer_tempo(onsets, 100.0)
+    assert fitted == pytest.approx(110.0, abs=1.0)
+
+
+def test_too_few_onsets_are_left_alone():
+    assert fit_singer_tempo(np.array([0.1, 0.7]), 100.0) == (100.0, 0.0)
