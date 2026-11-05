@@ -292,7 +292,7 @@ export function Studio() {
           <span className="take-label">Transcribing take</span>
         ) : (
           <>
-            <span className="take-count">{busy.phase === "count" ? 4 - busy.beat : Math.floor(busy.beat / 4) + 1}.{busy.phase === "count" ? "" : (busy.beat % 4) + 1}</span>
+            <span className="take-count">{busy.phase === "count" ? 4 - busy.beat : `${Math.floor(busy.beat / 4) + 1}.${(busy.beat % 4) + 1}`}</span>
             <span className="take-label">{busy.phase === "count" ? "Count-in" : "Recording"}</span>
             <div className="level" aria-hidden="true"><div ref={meter} /></div>
           </>

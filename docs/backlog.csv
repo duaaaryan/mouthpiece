@@ -15,7 +15,7 @@ Tune Claude's improvisation,Judge improvised lines by ear on real loops and impr
 Run the 40-prompt edit eval,Target: 95% of edits in key and on beat. Script is ready and needs an API key.,To Do,High,
 Record 30 real hums with known answers,"The melody metric needs people, not synthetic audio. Include untrained singers.",To Do,High,
 Test beatbox on real voices,The classifier has only seen synthetic hits. Target: 80% of hits correct.,To Do,High,
-Free-tempo recording,Hum without a click and detect tempo from the take. Off-tempo takes still score about 0.64.,To Do,High,
+Free-tempo recording,Hum without a click and detect tempo from the take. Takes 12% off the click still score about 0.5.,To Do,High,
 Open exports in Logic Pro and Ableton,Checked with pretty_midi so far. Confirm in the real DAWs.,To Do,High,
 Run 5 producer tests,Target: 3 of 5 would use it again. Time the first playable loop.,To Do,High,
 Hear your take against the notes,Play the original take beside the transcription so errors are obvious.,To Do,Medium,
