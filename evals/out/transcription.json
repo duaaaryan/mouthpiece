@@ -1,0 +1,223 @@
+{
+  "clips": 6,
+  "melody": {
+    "clean / pyin / key given": {
+      "correct": 44,
+      "truth": 46,
+      "found": 44,
+      "precision": 1.0,
+      "recall": 0.957,
+      "f1": 0.978,
+      "key_accuracy": 0.167,
+      "seconds_per_clip": 0.668
+    },
+    "clean / pyin / key detected": {
+      "correct": 41,
+      "truth": 46,
+      "found": 44,
+      "precision": 0.932,
+      "recall": 0.891,
+      "f1": 0.911,
+      "key_accuracy": 0.167,
+      "seconds_per_clip": 0.545
+    },
+    "clean / basic-pitch / key given": {
+      "correct": 46,
+      "truth": 46,
+      "found": 46,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "key_accuracy": 0.333,
+      "seconds_per_clip": 0.241
+    },
+    "clean / basic-pitch / key detected": {
+      "correct": 43,
+      "truth": 46,
+      "found": 46,
+      "precision": 0.935,
+      "recall": 0.935,
+      "f1": 0.935,
+      "key_accuracy": 0.333,
+      "seconds_per_clip": 0.026
+    },
+    "typical / pyin / key given": {
+      "correct": 42,
+      "truth": 46,
+      "found": 42,
+      "precision": 1.0,
+      "recall": 0.913,
+      "f1": 0.955,
+      "key_accuracy": 0.167,
+      "seconds_per_clip": 0.554
+    },
+    "typical / pyin / key detected": {
+      "correct": 39,
+      "truth": 46,
+      "found": 42,
+      "precision": 0.929,
+      "recall": 0.848,
+      "f1": 0.886,
+      "key_accuracy": 0.167,
+      "seconds_per_clip": 0.543
+    },
+    "typical / basic-pitch / key given": {
+      "correct": 46,
+      "truth": 46,
+      "found": 100,
+      "precision": 0.46,
+      "recall": 1.0,
+      "f1": 0.63,
+      "key_accuracy": 0.167,
+      "seconds_per_clip": 0.024
+    },
+    "typical / basic-pitch / key detected": {
+      "correct": 43,
+      "truth": 46,
+      "found": 100,
+      "precision": 0.43,
+      "recall": 0.935,
+      "f1": 0.589,
+      "key_accuracy": 0.167,
+      "seconds_per_clip": 0.025
+    },
+    "sloppy / pyin / key given": {
+      "correct": 27,
+      "truth": 46,
+      "found": 46,
+      "precision": 0.587,
+      "recall": 0.587,
+      "f1": 0.587,
+      "key_accuracy": 0.333,
+      "seconds_per_clip": 0.56
+    },
+    "sloppy / pyin / key detected": {
+      "correct": 25,
+      "truth": 46,
+      "found": 46,
+      "precision": 0.543,
+      "recall": 0.543,
+      "f1": 0.543,
+      "key_accuracy": 0.333,
+      "seconds_per_clip": 0.541
+    },
+    "sloppy / basic-pitch / key given": {
+      "correct": 39,
+      "truth": 46,
+      "found": 134,
+      "precision": 0.291,
+      "recall": 0.848,
+      "f1": 0.433,
+      "key_accuracy": 0.5,
+      "seconds_per_clip": 0.025
+    },
+    "sloppy / basic-pitch / key detected": {
+      "correct": 34,
+      "truth": 46,
+      "found": 134,
+      "precision": 0.254,
+      "recall": 0.739,
+      "f1": 0.378,
+      "key_accuracy": 0.5,
+      "seconds_per_clip": 0.026
+    }
+  },
+  "drums": {
+    "clean": {
+      "correct": 58,
+      "truth": 88,
+      "found": 58,
+      "precision": 1.0,
+      "recall": 0.659,
+      "f1": 0.795,
+      "kick": {
+        "correct": 17,
+        "truth": 32,
+        "found": 17,
+        "precision": 1.0,
+        "recall": 0.531,
+        "f1": 0.694
+      },
+      "snare": {
+        "correct": 24,
+        "truth": 24,
+        "found": 24,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "hat": {
+        "correct": 17,
+        "truth": 32,
+        "found": 17,
+        "precision": 1.0,
+        "recall": 0.531,
+        "f1": 0.694
+      }
+    },
+    "typical": {
+      "correct": 38,
+      "truth": 88,
+      "found": 38,
+      "precision": 1.0,
+      "recall": 0.432,
+      "f1": 0.603,
+      "kick": {
+        "correct": 1,
+        "truth": 32,
+        "found": 1,
+        "precision": 1.0,
+        "recall": 0.031,
+        "f1": 0.061
+      },
+      "snare": {
+        "correct": 24,
+        "truth": 24,
+        "found": 24,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "hat": {
+        "correct": 13,
+        "truth": 32,
+        "found": 13,
+        "precision": 1.0,
+        "recall": 0.406,
+        "f1": 0.578
+      }
+    },
+    "sloppy": {
+      "correct": 35,
+      "truth": 88,
+      "found": 35,
+      "precision": 1.0,
+      "recall": 0.398,
+      "f1": 0.569,
+      "kick": {
+        "correct": 0,
+        "truth": 32,
+        "found": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "snare": {
+        "correct": 24,
+        "truth": 24,
+        "found": 24,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "hat": {
+        "correct": 11,
+        "truth": 32,
+        "found": 11,
+        "precision": 1.0,
+        "recall": 0.344,
+        "f1": 0.512
+      }
+    }
+  }
+}
