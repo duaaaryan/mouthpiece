@@ -23,9 +23,9 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "audio")]
 
-from mouthpiece_audio import melody  # noqa: E402
-from mouthpiece_audio.music import parse_key  # noqa: E402
-from mouthpiece_audio.service import read_audio  # noqa: E402
+from mouthpiece_audio import melody
+from mouthpiece_audio.music import parse_key
+from mouthpiece_audio.service import read_audio
 
 TEST_SUITE_REPEATS = 3  # the browser tests send one fake-mic file over and over
 BLIP_S = 0.12
@@ -76,11 +76,17 @@ def score_take(wav: Path, details: dict) -> dict:
     voice = track[0] if track is not None else np.full(1, np.nan)
     # Only count sound loud enough to be singing, by the app's own rule. Quiet voiced
     # sound in these takes is breath, mumbling and room hum.
-    level = librosa.feature.rms(y=y, frame_length=1024, hop_length=melody.HOP)[0][: len(voice)]
+    level = librosa.feature.rms(y=y, frame_length=1024, hop_length=melody.HOP)[0][
+        : len(voice)
+    ]
     floor = float(np.percentile(level, 95)) * melody.SILENCE_RATIO
     voice = without_blips(np.where(level >= floor, voice[: len(level)], np.nan))
-    times = librosa.frames_to_time(np.arange(len(voice)), sr=melody.SR, hop_length=melody.HOP)
-    onsets = np.array([e[0] for e in melody._monophonic(melody._basic_pitch_events(y, bpm))])
+    times = librosa.frames_to_time(
+        np.arange(len(voice)), sr=melody.SR, hop_length=melody.HOP
+    )
+    onsets = np.array(
+        [e[0] for e in melody._monophonic(melody._basic_pitch_events(y, bpm))]
+    )
     grid_bpm, offset_s = melody.fit_singer_tempo(onsets, bpm)
     played = note_track(result.notes, times, grid_bpm, offset_s)
 
@@ -114,7 +120,9 @@ def plot(row: dict, folder: Path) -> None:
     shifted = played + 12 * np.round((np.nanmedian(voice) - np.nanmedian(played)) / 12)
     ax.plot(times, shifted, color="#1f77b4", lw=5, alpha=0.45, label="notes")
     ax.plot(times, voice, color="#d62728", lw=1, label="voice")
-    ax.set_title(f"{row['take']}  follow {row['follow']}  extra {row['extra']}  wrong {row['wrong']}")
+    ax.set_title(
+        f"{row['take']}  follow {row['follow']}  extra {row['extra']}  wrong {row['wrong']}"
+    )
     ax.set_xlabel("seconds")
     ax.set_ylabel("MIDI")
     ax.legend(loc="upper right")
@@ -139,11 +147,16 @@ if __name__ == "__main__":
             plot(row, out)
         row.pop("_plot", None)
         rows.append(row)
-        print(f"{row['take']:28} notes {row['notes']:3}  follow {row['follow']:.2f}"
-              f"  extra {row['extra']:.2f}  wrong {row['wrong']:.2f}")
+        print(
+            f"{row['take']:28} notes {row['notes']:3}  follow {row['follow']:.2f}"
+            f"  extra {row['extra']:.2f}  wrong {row['wrong']:.2f}"
+        )
     scored = [r for r in rows if r["notes"]]
     summary = {
-        k: round(float(np.mean([r[k] for r in scored])), 3) for k in ("follow", "extra", "wrong")
+        k: round(float(np.mean([r[k] for r in scored])), 3)
+        for k in ("follow", "extra", "wrong")
     }
     print(f"{len(rows)} takes, mean {summary}")
-    (out / "summary.json").write_text(json.dumps({"summary": summary, "takes": rows}, indent=2))
+    (out / "summary.json").write_text(
+        json.dumps({"summary": summary, "takes": rows}, indent=2)
+    )

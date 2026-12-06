@@ -17,3 +17,4 @@ evals/out/dev.json
 evals/out/*.log
 audio/.takes/
 evals/out/takes/
+evals/data/
