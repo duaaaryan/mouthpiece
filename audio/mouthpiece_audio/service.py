@@ -100,8 +100,12 @@ async def melody(
         notes = to_bass_register(result.notes)
     else:
         notes, octaves = to_melody_register(result.notes)
+    # The register move shifts what was sung by the same amount as each note.
+    moved = zip(result.sung, notes, result.notes, strict=True)
+    sung = [pitch + (note.pitch - before.pitch) for pitch, note, before in moved]
     reply = {
         "notes": [n.to_dict() for n in notes],
+        "sung": [round(s, 2) for s in sung],
         "octaves_moved": octaves,
         "key": result.key.to_dict(),
         "detected_key": result.detected_key.to_dict(),

@@ -61,6 +61,9 @@ class Transcription:
     engine: str
     warnings: list[str] = field(default_factory=list)
     sung_bpm: float | None = None
+    # Fractional pitch the singer held for each note, before the scale snap, in step with
+    # notes. A tidy pass needs it to tell a flat note from a meant one.
+    sung: list[float] = field(default_factory=list)
 
 
 @lru_cache(maxsize=1)
@@ -462,18 +465,18 @@ def transcribe_melody(
 
     detected = detect_sung_key([(n.pitch, n.duration) for n in raw])
     final_key = key or detected
+    held = _resolve_overlaps(raw)
     notes = [
-        Note(snap_float_pitch(n.pitch, final_key), n.start, n.duration, n.velocity)
-        for n in _resolve_overlaps(raw)
+        Note(snap_float_pitch(n.pitch, final_key), n.start, n.duration, n.velocity) for n in held
     ]
     last = max((n.start + n.duration for n in notes), default=0.0)
     final_bars = bars or infer_bars(last)
     limit = final_bars * 4
-    clipped = [
-        replace(n, duration=min(n.duration, limit - n.start)) for n in notes if n.start < limit
-    ]
+    kept = [(n, r.pitch) for n, r in zip(notes, held, strict=True) if n.start < limit]
+    clipped = [replace(n, duration=min(n.duration, limit - n.start)) for n, _ in kept]
+    sung = [round(pitch, 2) for _, pitch in kept]
     return Transcription(
-        clipped, final_key, detected, final_bars, engine, warnings, round(grid_bpm, 1)
+        clipped, final_key, detected, final_bars, engine, warnings, round(grid_bpm, 1), sung
     )
 
 

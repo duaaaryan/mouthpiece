@@ -92,3 +92,23 @@ def test_takes_are_kept_only_when_asked(client, tmp_path, monkeypatch):
     monkeypatch.setenv("MOUTHPIECE_TAKES_DIR", str(tmp_path))
     client.post("/transcribe/melody", files=wav(y), data={"bpm": 100})
     assert sorted(p.suffix for p in tmp_path.iterdir()) == [".json", ".wav"]
+
+
+def test_melody_reply_carries_the_sung_pitch_of_each_note(client):
+    import io as _io
+
+    import numpy as np
+    import soundfile as sf
+    import synth
+
+    score = synth.make_score(np.random.default_rng(21), 100.0)
+    buffer = _io.BytesIO()
+    sf.write(buffer, synth.render_hum(score, synth.TYPICAL, 21), synth.SR, format="WAV")
+    reply = client.post(
+        "/transcribe/melody",
+        files={"audio": ("take.wav", buffer.getvalue(), "audio/wav")},
+        data={"bpm": "100", "bars": "2"},
+    ).json()
+    assert len(reply["sung"]) == len(reply["notes"])
+    for note, sung in zip(reply["notes"], reply["sung"], strict=True):
+        assert abs(note["pitch"] - sung) < 1.5  # snapped near what was sung, same register
