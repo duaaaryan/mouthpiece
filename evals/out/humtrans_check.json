@@ -1,0 +1,97 @@
+{
+  "half": "check",
+  "clips": 72,
+  "songs": 12,
+  "truth_notes_on_sixteenth_grid": 1.0,
+  "onset_tolerance_beats": 0.25,
+  "results": {
+    "hybrid / key detected": {
+      "strict": {
+        "correct": 965,
+        "truth": 1953,
+        "found": 1945,
+        "precision": 0.496,
+        "recall": 0.494,
+        "f1": 0.495
+      },
+      "lagged": {
+        "correct": 1526,
+        "truth": 1953,
+        "found": 1945,
+        "precision": 0.785,
+        "recall": 0.781,
+        "f1": 0.783
+      },
+      "median_clip_f1": 0.881,
+      "median_lag_beats": 0.25,
+      "key_accuracy": 0.611,
+      "tempo_moved": 2,
+      "worst": [
+        [
+          0.0,
+          "M02_0329_0001_1"
+        ],
+        [
+          0.037,
+          "M02_0052_0001_1"
+        ],
+        [
+          0.045,
+          "M02_0036_0001_1"
+        ],
+        [
+          0.133,
+          "F02_0052_0001_1"
+        ],
+        [
+          0.217,
+          "F02_0095_0001_1_D"
+        ]
+      ]
+    },
+    "hybrid / key given": {
+      "strict": {
+        "correct": 983,
+        "truth": 1953,
+        "found": 1945,
+        "precision": 0.505,
+        "recall": 0.503,
+        "f1": 0.504
+      },
+      "lagged": {
+        "correct": 1559,
+        "truth": 1953,
+        "found": 1945,
+        "precision": 0.802,
+        "recall": 0.798,
+        "f1": 0.8
+      },
+      "median_clip_f1": 0.892,
+      "median_lag_beats": 0.25,
+      "key_accuracy": 0.611,
+      "tempo_moved": 2,
+      "worst": [
+        [
+          0.045,
+          "M02_0036_0001_1"
+        ],
+        [
+          0.05,
+          "M02_0329_0001_1"
+        ],
+        [
+          0.133,
+          "F02_0052_0001_1"
+        ],
+        [
+          0.148,
+          "M02_0052_0001_1"
+        ],
+        [
+          0.217,
+          "F02_0095_0001_1_D"
+        ]
+      ]
+    }
+  }
+}

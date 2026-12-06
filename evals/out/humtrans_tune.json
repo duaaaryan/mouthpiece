@@ -1,0 +1,273 @@
+{
+  "half": "tune",
+  "clips": 78,
+  "songs": 13,
+  "truth_notes_on_sixteenth_grid": 1.0,
+  "onset_tolerance_beats": 0.25,
+  "results": {
+    "hybrid / key detected": {
+      "strict": {
+        "correct": 866,
+        "truth": 1980,
+        "found": 1932,
+        "precision": 0.448,
+        "recall": 0.437,
+        "f1": 0.443
+      },
+      "lagged": {
+        "correct": 1464,
+        "truth": 1980,
+        "found": 1932,
+        "precision": 0.758,
+        "recall": 0.739,
+        "f1": 0.748
+      },
+      "median_clip_f1": 0.895,
+      "median_lag_beats": 0.25,
+      "key_accuracy": 0.551,
+      "tempo_moved": 3,
+      "worst": [
+        [
+          0.0,
+          "M02_0113_0001_1_D"
+        ],
+        [
+          0.0,
+          "M02_0143_0001_1"
+        ],
+        [
+          0.053,
+          "M02_0047_0001_1_D"
+        ],
+        [
+          0.07,
+          "M02_0459_0001_1"
+        ],
+        [
+          0.093,
+          "M02_0067_0001_1"
+        ]
+      ]
+    },
+    "hybrid / key given": {
+      "strict": {
+        "correct": 904,
+        "truth": 1980,
+        "found": 1932,
+        "precision": 0.468,
+        "recall": 0.457,
+        "f1": 0.462
+      },
+      "lagged": {
+        "correct": 1524,
+        "truth": 1980,
+        "found": 1932,
+        "precision": 0.789,
+        "recall": 0.77,
+        "f1": 0.779
+      },
+      "median_clip_f1": 0.899,
+      "median_lag_beats": 0.25,
+      "key_accuracy": 0.551,
+      "tempo_moved": 3,
+      "worst": [
+        [
+          0.111,
+          "M02_0024_0001_1"
+        ],
+        [
+          0.143,
+          "M02_0347_0001_1_D"
+        ],
+        [
+          0.171,
+          "M02_0143_0001_1"
+        ],
+        [
+          0.178,
+          "F02_0067_0001_1"
+        ],
+        [
+          0.197,
+          "F02_0143_0001_1"
+        ]
+      ]
+    },
+    "basic-pitch / key detected": {
+      "strict": {
+        "correct": 818,
+        "truth": 1980,
+        "found": 1889,
+        "precision": 0.433,
+        "recall": 0.413,
+        "f1": 0.423
+      },
+      "lagged": {
+        "correct": 1396,
+        "truth": 1980,
+        "found": 1889,
+        "precision": 0.739,
+        "recall": 0.705,
+        "f1": 0.722
+      },
+      "median_clip_f1": 0.847,
+      "median_lag_beats": 0.25,
+      "key_accuracy": 0.538,
+      "tempo_moved": 3,
+      "worst": [
+        [
+          0.0,
+          "M02_0113_0001_1_D"
+        ],
+        [
+          0.075,
+          "M02_0459_0001_1"
+        ],
+        [
+          0.088,
+          "M02_0047_0001_1_D"
+        ],
+        [
+          0.105,
+          "M02_0024_0001_1"
+        ],
+        [
+          0.114,
+          "M03_0067_0001_1_DD"
+        ]
+      ]
+    },
+    "basic-pitch / key given": {
+      "strict": {
+        "correct": 828,
+        "truth": 1980,
+        "found": 1889,
+        "precision": 0.438,
+        "recall": 0.418,
+        "f1": 0.428
+      },
+      "lagged": {
+        "correct": 1421,
+        "truth": 1980,
+        "found": 1889,
+        "precision": 0.752,
+        "recall": 0.718,
+        "f1": 0.735
+      },
+      "median_clip_f1": 0.842,
+      "median_lag_beats": 0.25,
+      "key_accuracy": 0.538,
+      "tempo_moved": 3,
+      "worst": [
+        [
+          0.105,
+          "M02_0024_0001_1"
+        ],
+        [
+          0.145,
+          "M02_0347_0001_1_D"
+        ],
+        [
+          0.171,
+          "M02_0143_0001_1"
+        ],
+        [
+          0.176,
+          "M02_0047_0001_1_D"
+        ],
+        [
+          0.186,
+          "F02_0067_0001_1"
+        ]
+      ]
+    },
+    "pyin / key detected": {
+      "strict": {
+        "correct": 842,
+        "truth": 1980,
+        "found": 2646,
+        "precision": 0.318,
+        "recall": 0.425,
+        "f1": 0.364
+      },
+      "lagged": {
+        "correct": 1512,
+        "truth": 1980,
+        "found": 2646,
+        "precision": 0.571,
+        "recall": 0.764,
+        "f1": 0.654
+      },
+      "median_clip_f1": 0.746,
+      "median_lag_beats": 0.25,
+      "key_accuracy": 0.577,
+      "tempo_moved": 3,
+      "worst": [
+        [
+          0.0,
+          "M02_0143_0001_1"
+        ],
+        [
+          0.041,
+          "M02_0047_0001_1_D"
+        ],
+        [
+          0.045,
+          "M02_0113_0001_1_D"
+        ],
+        [
+          0.093,
+          "M03_0067_0001_1_DD"
+        ],
+        [
+          0.122,
+          "M02_0067_0001_1"
+        ]
+      ]
+    },
+    "pyin / key given": {
+      "strict": {
+        "correct": 876,
+        "truth": 1980,
+        "found": 2646,
+        "precision": 0.331,
+        "recall": 0.442,
+        "f1": 0.379
+      },
+      "lagged": {
+        "correct": 1570,
+        "truth": 1980,
+        "found": 2646,
+        "precision": 0.593,
+        "recall": 0.793,
+        "f1": 0.679
+      },
+      "median_clip_f1": 0.752,
+      "median_lag_beats": 0.25,
+      "key_accuracy": 0.577,
+      "tempo_moved": 3,
+      "worst": [
+        [
+          0.118,
+          "M02_0143_0001_1"
+        ],
+        [
+          0.124,
+          "M02_0047_0001_1_D"
+        ],
+        [
+          0.14,
+          "M02_0024_0001_1"
+        ],
+        [
+          0.154,
+          "F02_0067_0001_1"
+        ],
+        [
+          0.159,
+          "M02_0347_0001_1_D"
+        ]
+      ]
+    }
+  }
+}
