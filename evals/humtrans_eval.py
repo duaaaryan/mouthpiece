@@ -78,15 +78,35 @@ def answer(wav: Path) -> dict:
     }
 
 
-def score_clip(job: tuple[Path, str, str]) -> dict:
+def score_clip(job: tuple[Path, str, str, dict | None]) -> dict:
+    """Transcribes and scores one clip. A replacement scores notes made elsewhere instead,
+    such as a tidy pass, against the same answer and rules."""
     from mouthpiece_audio.melody import SR, transcribe_melody
     from mouthpiece_audio.service import read_audio
 
-    wav, engine, key_mode = job
+    wav, engine, key_mode, replacement = job
     truth = answer(wav)
-    y = read_audio(wav.read_bytes(), SR)
-    key = truth["key"] if key_mode == "key given" else None
-    result = transcribe_melody(y, truth["bpm"], key, truth["bars"], engine)
+    take = None
+    if replacement is None:
+        y = read_audio(wav.read_bytes(), SR)
+        key = truth["key"] if key_mode == "key given" else None
+        result = transcribe_melody(y, truth["bpm"], key, truth["bars"], engine)
+        found = [(n.pitch, n.start) for n in result.notes]
+        key_right = result.detected_key.pitch_classes() == truth["key"].pitch_classes()
+        sung_bpm = result.sung_bpm
+        take = {
+            "bpm": truth["bpm"],
+            "bars": truth["bars"],
+            "key": result.key.to_dict(),
+            "notes": [n.to_dict() for n in result.notes],
+            "sung": result.sung,
+            "key_right": bool(key_right),
+            "sung_bpm": sung_bpm,
+        }
+    else:
+        found = [(n["pitch"], n["start"]) for n in replacement["notes"]]
+        key_right = replacement.get("key_right", False)
+        sung_bpm = replacement.get("sung_bpm", round(truth["bpm"], 1))
     limit = truth["bars"] * 4
     expected = [(p, s) for p, s, _ in truth["notes"] if s < limit]
     found = [(n.pitch, n.start) for n in result.notes]
@@ -110,21 +130,37 @@ def score_clip(job: tuple[Path, str, str]) -> dict:
         "lagged": lagged[:3],
         "lag": lagged[3],
         "on_grid": on_grid,
-        "key_right": result.detected_key.pitch_classes()
-        == truth["key"].pitch_classes(),
-        "sung_bpm": result.sung_bpm,
+        "key_right": key_right,
+        "sung_bpm": sung_bpm,
         "bpm": truth["bpm"],
+        "take": take,
     }
 
 
-def run(half: str, engines: list[str], key_modes: list[str], workers: int) -> dict:
+def run(
+    half: str,
+    engines: list[str],
+    key_modes: list[str],
+    workers: int,
+    replacements: dict | None = None,
+    dump: Path | None = None,
+) -> dict:
     report = {}
     chosen = clips(half)
+    if replacements is not None:
+        chosen = [wav for wav in chosen if wav.stem in replacements]
     for engine in engines:
         for key_mode in key_modes:
-            jobs = [(wav, engine, key_mode) for wav in chosen]
+            jobs = [
+                (wav, engine, key_mode, (replacements or {}).get(wav.stem))
+                for wav in chosen
+            ]
             with ProcessPoolExecutor(workers) as pool:
                 rows = list(pool.map(score_clip, jobs))
+            if dump is not None:
+                dump.write_text(
+                    json.dumps({r["clip"]: r["take"] for r in rows}, indent=1)
+                )
             strict = np.sum([r["strict"] for r in rows], axis=0)
             lagged = np.sum([r["lagged"] for r in rows], axis=0)
             per_clip = [rates(*r["lagged"])["f1"] for r in rows]
@@ -162,9 +198,21 @@ if __name__ == "__main__":
     parser.add_argument("--keys", default="key detected,key given")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--out", default=None)
+    parser.add_argument(
+        "--dump", help="write each clip's transcription here, for a tidy pass"
+    )
+    parser.add_argument(
+        "--replace", help="score these notes per clip instead of transcribing"
+    )
     args = parser.parse_args()
+    replacements = json.loads(Path(args.replace).read_text()) if args.replace else None
     results = run(
-        args.half, args.engines.split(","), args.keys.split(","), args.workers
+        args.half,
+        args.engines.split(","),
+        args.keys.split(","),
+        args.workers,
+        replacements,
+        Path(args.dump) if args.dump else None,
     )
     out = Path(args.out or HERE / "out" / f"humtrans_{args.half}.json")
     out.write_text(json.dumps(results, indent=2))
