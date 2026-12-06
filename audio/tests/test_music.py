@@ -52,3 +52,19 @@ def test_infer_bars_picks_the_smallest_fit():
     assert infer_bars(7.0) == 2
     assert infer_bars(30.0) == 8
     assert infer_bars(100.0) == 16
+
+
+def test_sung_key_matches_the_scale_of_an_in_tune_line():
+    from mouthpiece_audio.music import detect_sung_key
+
+    a_minor = [(57.0, 1.0), (60.0, 0.5), (64.0, 1.0), (62.0, 0.5), (60.0, 0.5), (59.0, 0.5)]
+    assert detect_sung_key(a_minor).pitch_classes() == Key("A", "minor").pitch_classes()
+    assert detect_sung_key([]) == Key("C", "major")
+
+
+def test_sung_key_reads_flat_notes_by_how_far_off_they_are():
+    from mouthpiece_audio.music import detect_sung_key
+
+    # G major with every F# sung 0.4 flat: rounding calls them F, the fractions do not.
+    line = [(67.0, 1.0), (69.0, 0.5), (71.0, 0.5), (65.6, 1.0), (67.0, 1.0), (62.0, 0.5)] * 2
+    assert 6 in detect_sung_key(line).pitch_classes()

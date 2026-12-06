@@ -22,7 +22,7 @@ import librosa
 import numpy as np
 import soundfile as sf
 
-from .music import GRID, Key, Note, detect_key, infer_bars, snap_float_pitch, snap_to_grid
+from .music import GRID, Key, Note, detect_sung_key, infer_bars, snap_float_pitch, snap_to_grid
 
 SR = 22050
 HOP = 256
@@ -460,7 +460,7 @@ def transcribe_melody(
     if not raw:
         warnings.append("Heard sound but no clear pitch. Try humming a little louder.")
 
-    detected = detect_key([Note(int(round(n.pitch)), n.start, n.duration, n.velocity) for n in raw])
+    detected = detect_sung_key([(n.pitch, n.duration) for n in raw])
     final_key = key or detected
     notes = [
         Note(snap_float_pitch(n.pitch, final_key), n.start, n.duration, n.velocity)
