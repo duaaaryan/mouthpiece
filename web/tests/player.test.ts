@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busHeadroomDb, foldIntoRange, noteSegments, softClip } from "@/lib/player";
+import { busHeadroomDb, foldIntoRange, heardLatency, heardTime, noteSegments, softClip } from "@/lib/player";
 
 describe("protecting the output", () => {
   it("leaves normal levels untouched", () => {
@@ -65,5 +65,31 @@ describe("sampled voice planning", () => {
     expect(foldIntoRange(100, [2, 5])).toBe(76);
     expect(foldIntoRange(30, [2, 5])).toBe(42);
     expect(foldIntoRange(60, [2, 5])).toBe(60);
+  });
+});
+
+describe("heardLatency", () => {
+  it("adds buffering and device delay, so the playhead waits for the speaker", () => {
+    expect(heardLatency({ baseLatency: 0.02, outputLatency: 0.18 })).toBeCloseTo(0.2);
+  });
+
+  it("treats missing or nonsense values as no delay", () => {
+    expect(heardLatency({})).toBe(0);
+    expect(heardLatency({ baseLatency: Number.NaN, outputLatency: 0.1 })).toBe(0);
+    expect(heardLatency({ outputLatency: 5 })).toBe(1);
+  });
+});
+
+describe("heardTime", () => {
+  const context = (stamp: AudioTimestamp | undefined) =>
+    ({ currentTime: 10, baseLatency: 0.01, outputLatency: 0.19, getOutputTimestamp: () => stamp }) as unknown as AudioContext;
+
+  it("follows the speaker's own timestamp between audio callbacks", () => {
+    expect(heardTime(context({ contextTime: 9.7, performanceTime: 1000 }), 1050)).toBeCloseTo(9.75);
+  });
+
+  it("falls back to the clock minus latency before the first timestamp", () => {
+    expect(heardTime(context({ contextTime: 0, performanceTime: 0 }), 5)).toBeCloseTo(9.8);
+    expect(heardTime(context(undefined), 5)).toBeCloseTo(9.8);
   });
 });

@@ -185,6 +185,25 @@ function dbToGain(db: number): number {
 }
 
 /** Tracks add up by power, so each doubling of the count needs 3 dB more room. */
+/** The audio-clock time of the sound leaving the speaker right now.
+ *
+ * getOutputTimestamp pairs the sample being played with the moment it was played, so it
+ * needs no latency guess and moves smoothly between audio callbacks. Older browsers fall
+ * back to the clock minus the reported latency. */
+export function heardTime(audio: AudioContext, nowMs: number = performance.now()): number {
+  const stamp = audio.getOutputTimestamp?.();
+  if (stamp?.contextTime && stamp.performanceTime) {
+    return stamp.contextTime + Math.max(0, nowMs - stamp.performanceTime) / 1000;
+  }
+  return audio.currentTime - heardLatency(audio);
+}
+
+/** Seconds from the audio clock to the speaker: buffering plus the device, Bluetooth included. */
+export function heardLatency(audio: { baseLatency?: number; outputLatency?: number }): number {
+  const total = (audio.baseLatency ?? 0) + (audio.outputLatency ?? 0);
+  return Number.isFinite(total) && total > 0 ? Math.min(total, 1) : 0;
+}
+
 export function busHeadroomDb(tracks: number): number {
   return BUS_HEADROOM_DB - 10 * Math.log10(Math.max(1, tracks / 3));
 }
@@ -323,11 +342,16 @@ export class Player {
     return this.Tone?.getTransport().state === "started";
   }
 
-  /** Beats into the loop, for the playhead. */
+  /** Beats into the loop at the moment the listener hears, for the playhead.
+   *
+   * transport.ticks reads the scheduling clock, which runs lookAhead (0.2 s) early, and the
+   * output device adds its own delay on top, so the line led the sound by a quarter second
+   * or more. The audio clock minus the output latency is what is reaching the ears now. */
   position(): number | null {
     if (!this.Tone || !this.isPlaying()) return null;
     const transport = this.Tone.getTransport();
-    return transport.ticks / transport.PPQ;
+    const audio = this.Tone.getContext().rawContext as AudioContext;
+    return Math.max(0, transport.getTicksAtTime(heardTime(audio))) / transport.PPQ;
   }
 
   /** Moves faders and EQ straight away, with no gap in the audio. */
