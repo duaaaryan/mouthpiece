@@ -42,6 +42,9 @@ export async function POST(request: Request) {
     console.warn(`Mix failed: "${body.data.goal}":`, error instanceof Error ? error.message : error);
     if (error instanceof PlanFailed) return NextResponse.json({ error: error.message }, { status: 422 });
     if (error instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "Claude is busy. Try again in a moment." }, { status: 429 });
+    if (error instanceof Anthropic.AuthenticationError) {
+      return NextResponse.json({ error: "Claude rejected the API key in web/.env. Add a valid key and restart the app." }, { status: 401 });
+    }
     return NextResponse.json({ error: "Could not reach Claude. Your mix is unchanged." }, { status: 502 });
   }
 }

@@ -29,6 +29,7 @@ import { Player } from "@/lib/player";
 import { MAX_ROUNDS, type MixRound } from "@/lib/mix-rounds";
 import { recordTake } from "@/lib/recorder";
 import { transcribe } from "@/lib/transcribe";
+import type { TidyInput } from "@/lib/tidy";
 
 const PROMPTS: Record<LayerKind, { title: string; hint: string; sample?: string }> = {
   melody: { title: "Hum a melody", hint: "Any syllable works.", sample: "hum" },
@@ -86,6 +87,7 @@ export function Studio() {
   const [reply, setReply] = useState<Reply | null>(null);
   const [view, setView] = useState<"arrange" | "mix">("arrange");
   const [mixStatus, setMixStatus] = useState<string | null>(null);
+  const [take, setTake] = useState<{ track: string; input: TidyInput } | null>(null);
   const replyId = useRef(0);
   const [prompt, setPrompt] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -174,6 +176,10 @@ export function Studio() {
 
   const land = (track: string, base: Loop, reply: Awaited<ReturnType<typeof transcribe>>) => {
     const kind = trackKind(track);
+    const key = kind !== "drums" && reply.key ? reply.key : base.key;
+    setTake(kind !== "drums" && reply.notes.length && reply.sung?.length === reply.notes.length
+      ? { track, input: { bpm: base.bpm, bars: reply.bars, key, notes: reply.notes, sung: reply.sung } }
+      : null);
     change(withLayer(
       { ...base, key: kind !== "drums" && reply.key ? reply.key : base.key },
       track,
@@ -183,6 +189,47 @@ export function Studio() {
       ? { text: reply.warnings[0], failed: true }
       : { text: `Added ${reply.notes.length} ${kind === "drums" ? "hits" : "notes"} to ${findLayer(base, track)?.name ?? kind}.${octaveNote(reply.octaves_moved)}` });
   };
+
+  /** Claude reads what was sung against what was snapped and returns the line that was meant. */
+  const tidy = async () => {
+    if (!take || editing) return;
+    setEditing("your take");
+    setResult(null);
+    setReply(null);
+    try {
+      const response = await fetch("/api/tidy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(take.input),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        setReply({ id: ++replyId.current, text: body.error, ops: [], searches: [], searchFailures: [], failed: true });
+        return;
+      }
+      const notes = body.notes as Note[];
+      const before = new Set(take.input.notes.map((n) => `${n.pitch}@${n.start}+${n.duration}`));
+      const changed = notes.filter((n) => !before.has(`${n.pitch}@${n.start}+${n.duration}`)).length
+        + Math.max(0, take.input.notes.length - notes.length);
+      change(withLayer(loop, take.track, notes));
+      setTake(null);
+      setReply({
+        id: ++replyId.current,
+        text: body.summary,
+        ops: [changed ? `${changed} note${changed === 1 ? "" : "s"} changed` : "no changes"],
+        searches: [],
+        searchFailures: [],
+        failed: false,
+      });
+    } catch {
+      setReply({ id: ++replyId.current, text: "Could not reach Claude. Your take is unchanged.", ops: [], searches: [], searchFailures: [], failed: true });
+    } finally {
+      setEditing(null);
+    }
+  };
+
+  /** A tidy only applies while the track still holds exactly the notes that were heard. */
+  const canTidy = Boolean(aiReady && take && JSON.stringify(findLayer(loop, take.track)?.notes) === JSON.stringify(take.input.notes));
 
   /** A first take can set the key. Once other pitched tracks exist, new takes must fit them. */
   const keyForTake = (track: string) =>
@@ -626,6 +673,12 @@ export function Studio() {
             {result ? (
               <>
                 {result.text}
+                {canTidy && !result.failed && (
+                  <>
+                    {" "}
+                    <button className="link" disabled={editing !== null} onClick={() => void tidy()}>Tidy with Claude</button>
+                  </>
+                )}
               </>
             ) : null}
           </p>

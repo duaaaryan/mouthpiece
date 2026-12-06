@@ -2,6 +2,8 @@ import type { Key, LayerKind, Note } from "./loop";
 
 export interface TranscribeReply {
   notes: Note[];
+  /** Fractional pitch held for each melodic note, for the tidy pass. */
+  sung?: number[];
   bars: 1 | 2 | 4 | 8 | 16;
   key?: Key;
   detected_key?: Key;
