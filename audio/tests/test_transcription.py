@@ -155,3 +155,38 @@ def test_silence_before_the_voice_makes_no_notes():
     lead = rng.normal(0, 0.004, 22050 * 2).astype(np.float32)
     result = transcribe_melody(np.concatenate([lead, y]), 100.0, None, 4)
     assert min(n.start for n in result.notes) >= 3.0
+
+
+def test_a_held_note_splits_where_the_voice_settles_elsewhere():
+    from mouthpiece_audio.melody import RawNote, _split_where_voice_moves
+
+    held = RawNote(pitch=49.0, start=0.0, duration=2.0, velocity=0.8)
+    steps = np.array([49.0, 49.1, 48.9, 49.0, 51.0, 51.1, 50.9, 49.0])  # rises to 51 and back
+    pieces = _split_where_voice_moves(held, steps)
+    assert [round(p.pitch) for p in pieces] == [49, 51, 49]
+    assert sum(p.duration for p in pieces) == pytest.approx(2.0)
+
+
+def test_a_glide_and_vibrato_stay_one_note():
+    from mouthpiece_audio.melody import RawNote, _split_where_voice_moves
+
+    held = RawNote(pitch=49.0, start=0.0, duration=2.0, velocity=0.8)
+    glide = np.array([49.0, 49.6, 50.2, 50.8, 51.4, 52.0, 52.6, 53.2])
+    vibrato = np.array([49.0, 49.8, 48.2, 49.8, 48.2, 49.8, 48.2, 49.0])
+    assert len(_split_where_voice_moves(held, glide)) == 1
+    assert len(_split_where_voice_moves(held, vibrato)) == 1
+
+
+def test_an_octave_jump_inside_a_note_is_not_a_new_note():
+    from mouthpiece_audio.melody import RawNote, _split_where_voice_moves
+
+    held = RawNote(pitch=49.0, start=0.0, duration=1.0, velocity=0.8)
+    assert len(_split_where_voice_moves(held, np.array([49.0, 61.0, 61.0, 49.0]))) == 1
+
+
+def test_a_steady_one_step_note_fills_a_gap_but_a_glide_step_does_not():
+    from mouthpiece_audio.melody import GRID, RawNote, _fill_gaps
+
+    quick = RawNote(pitch=84.0, start=1.0, duration=GRID, velocity=0.8)
+    assert len(_fill_gaps([], [quick], lambda start, duration: True)) == 1
+    assert len(_fill_gaps([], [quick], lambda start, duration: False)) == 0

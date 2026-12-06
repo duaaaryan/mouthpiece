@@ -14,6 +14,7 @@ import contextlib
 import io
 import os
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
@@ -36,6 +37,8 @@ LEAD_CENTRE = 67  # G4, where a lead line sits whatever range it was sung in
 ON_TIME_LOCKING = 0.35  # at or above this, the singer followed the click
 FIT_MARGIN = 0.4
 DIP_RATIO = 0.45  # level this far below its surroundings counts as a new attack
+STEADY_SEMITONES = 0.3  # spread of a held pitch; glides and vibrato swing wider
+MAX_SPLIT_SEMITONES = 7  # a bigger jump inside one held note is pYIN losing the octave
 
 
 @dataclass(frozen=True)
@@ -195,27 +198,109 @@ def _pitch_track(y: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
 
 def _hybrid_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
     """Basic Pitch decides where notes are, pYIN decides how high they are. The model
-    only reports whole semitones, which is where detuned singers go wrong."""
+    only reports whole semitones, which is where detuned singers go wrong. It also holds
+    one pitch across a long note where the voice clearly moved, so a held note is split
+    wherever pYIN hears the voice settle on another pitch."""
     notes = _basic_pitch_notes(y, bpm, latency_s)
     track = _pitch_track(y)
     if track is None:
         return notes
-    midi, _ = track
+    midi, rms = track
     seconds_per_beat = 60 / bpm
     times = librosa.frames_to_time(np.arange(len(midi)), sr=SR, hop_length=HOP) - latency_s
+
+    def sung(start: float, duration: float) -> np.ndarray:
+        first = start * seconds_per_beat
+        return midi[(times >= first) & (times < first + duration * seconds_per_beat)]
+
+    def steady(start: float, duration: float) -> bool:
+        frames = sung(start, duration)
+        held = frames[~np.isnan(frames)]
+        return len(held) >= 0.8 * len(frames) > 0 and float(np.std(held)) <= STEADY_SEMITONES
+
+    voice = _pyin_notes(y, bpm, latency_s, track)
+    step_pitch = _step_pitches(midi, times, seconds_per_beat * GRID)
     tuned = []
-    for note in notes:
-        first = note.start * seconds_per_beat
-        mask = (times >= first) & (times < first + note.duration * seconds_per_beat)
-        sung = midi[mask]
-        sung = sung[~np.isnan(sung)]
-        near = sung[np.abs(sung - note.pitch) <= 1.5] if len(sung) else sung
-        tuned.append(replace(note, pitch=float(np.median(near))) if len(near) else note)
-    return _fill_gaps(tuned, _pyin_notes(y, bpm, latency_s, track))
+    for piece in (p for note in notes for p in _split_where_voice_moves(note, step_pitch)):
+        frames = sung(piece.start, piece.duration)
+        frames = frames[~np.isnan(frames)]
+        near = frames[np.abs(frames - piece.pitch) <= 1.5] if len(frames) else frames
+        tuned.append(replace(piece, pitch=float(np.median(near))) if len(near) else piece)
+
+    step_seconds = seconds_per_beat * GRID
+    breaks = _energy_breaks(rms, times, step_seconds, int(times.max() / step_seconds) + 1)
+    # Joining comes before the silence check, so a fading tail stays with its note.
+    return _merge_fragments(_fill_gaps(tuned, voice, steady), breaks)
 
 
-def _fill_gaps(notes: list[RawNote], voice: list[RawNote]) -> list[RawNote]:
-    """Adds pYIN notes that sit in time no existing note covers, trimmed to fit."""
+def _step_pitches(midi: np.ndarray, times: np.ndarray, step_seconds: float) -> np.ndarray:
+    """Median sung pitch per grid step, NaN where the voice is mostly silent."""
+    index = np.floor(times / step_seconds).astype(int)
+    steps = np.full(max(0, int(index.max()) + 1), np.nan)
+    for step in range(len(steps)):
+        frames = midi[index == step]
+        if len(frames) and np.mean(~np.isnan(frames)) >= 0.6:
+            steps[step] = float(np.nanmedian(frames))
+    return steps
+
+
+def _split_where_voice_moves(note: RawNote, step_pitch: np.ndarray) -> list[RawNote]:
+    """Cuts a held note where the voice settled on another pitch for at least two steps.
+
+    Settled means the run's steps span no more than STEADY_SEMITONES, so glides and
+    vibrato stay one note. A jump past MAX_SPLIT_SEMITONES is the tracker
+    losing the octave, not a new note, so it is ignored too.
+    """
+    end = note.start + note.duration
+    first, last = int(round(note.start / GRID)), int(round(end / GRID))
+    cuts, run = [], []
+
+    def close() -> None:
+        if len(run) >= 2:
+            centre = float(np.median(step_pitch[run]))
+            if SAME_NOTE_SEMITONES < abs(centre - note.pitch) <= MAX_SPLIT_SEMITONES:
+                cuts.append(
+                    replace(note, pitch=centre, start=run[0] * GRID, duration=len(run) * GRID)
+                )
+        run.clear()
+
+    for step in range(first, min(last, len(step_pitch))):
+        value = step_pitch[step]
+        if np.isnan(value):
+            close()
+            continue
+        held = step_pitch[[*run, step]]
+        if run and np.ptp(held) > STEADY_SEMITONES:
+            close()
+        run.append(step)
+    close()
+    if not cuts:
+        return [note]
+    pieces, position = [], note.start
+    for cut in sorted(cuts, key=lambda c: c.start):
+        if cut.start - position >= GRID - 1e-9:
+            pieces.append(replace(note, start=position, duration=cut.start - position))
+        elif pieces:  # too short to stand alone, so it belongs to what came before
+            pieces[-1] = replace(pieces[-1], duration=cut.start - pieces[-1].start)
+        else:
+            cut = replace(cut, start=position, duration=cut.start + cut.duration - position)
+        pieces.append(replace(cut, velocity=note.velocity))
+        position = cut.start + cut.duration
+    if end - position >= GRID - 1e-9:
+        pieces.append(replace(note, start=position, duration=end - position))
+    else:
+        pieces[-1] = replace(pieces[-1], duration=end - pieces[-1].start)
+    return pieces
+
+
+def _fill_gaps(
+    notes: list[RawNote], voice: list[RawNote], steady: Callable[[float, float], bool]
+) -> list[RawNote]:
+    """Adds pYIN notes that sit in time no existing note covers, trimmed to fit.
+
+    Two steps is the usual minimum, but a one-step note counts when its pitch holds still:
+    quick whistled notes are real, while one step of a glide never holds still.
+    """
     filled = list(notes)
     for candidate in voice:
         start, end = candidate.start, candidate.start + candidate.duration
@@ -226,7 +311,10 @@ def _fill_gaps(notes: list[RawNote], voice: list[RawNote]) -> list[RawNote]:
                 start = max(start, other_end)
             if other_end >= end:
                 end = min(end, other.start)
-        if end - start >= 2 * GRID and not any(
+        long_enough = end - start >= 2 * GRID - 1e-9 or (
+            end - start >= GRID - 1e-9 and steady(start, end - start)
+        )
+        if long_enough and not any(
             n.start < end and n.start + n.duration > start for n in overlapping
         ):
             filled.append(replace(candidate, start=start, duration=end - start))
