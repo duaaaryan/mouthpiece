@@ -233,7 +233,45 @@ def _hybrid_notes(y: np.ndarray, bpm: float, latency_s: float) -> list[RawNote]:
     step_seconds = seconds_per_beat * GRID
     breaks = _energy_breaks(rms, times, step_seconds, int(times.max() / step_seconds) + 1)
     # Joining comes before the silence check, so a fading tail stays with its note.
-    return _merge_fragments(_fill_gaps(tuned, voice, steady), breaks)
+    filled = _fill_gaps(tuned, voice, steady)
+    return _merge_fragments(_bridge_held_gaps(filled, breaks, step_pitch), breaks)
+
+
+def _bridge_held_gaps(
+    notes: list[RawNote], breaks: np.ndarray, step_pitch: np.ndarray
+) -> list[RawNote]:
+    """Closes a gap of up to one step between two pieces of the same held note.
+
+    Basic Pitch hears a hum that wobbles between two semitones as a run of short events,
+    so one held note played back as a stutter. A gap closes only when the voice kept
+    sounding through it near that pitch and did not dip, because a dip is a re-sung note.
+    """
+    joined: list[RawNote] = []
+    for note in notes:
+        last = joined[-1] if joined else None
+        if last is not None:
+            end = last.start + last.duration
+            gap_steps = range(int(round(end / GRID)), int(round(note.start / GRID)))
+            same = abs(note.pitch - last.pitch) <= SAME_NOTE_SEMITONES
+            held = all(
+                step < len(step_pitch)
+                and not np.isnan(step_pitch[step])
+                and abs(step_pitch[step] - last.pitch) <= 1.0
+                for step in gap_steps
+            )
+            resung = any(
+                step < len(breaks) and breaks[step]
+                for step in range(gap_steps.start, gap_steps.stop + 1)
+            )
+            if 0 < note.start - end <= GRID + 1e-9 and same and held and not resung:
+                whole = note.start + note.duration - last.start
+                pitch = (last.pitch * last.duration + note.pitch * note.duration) / (
+                    last.duration + note.duration
+                )
+                joined[-1] = replace(last, pitch=pitch, duration=whole)
+                continue
+        joined.append(note)
+    return joined
 
 
 def _step_pitches(midi: np.ndarray, times: np.ndarray, step_seconds: float) -> np.ndarray:

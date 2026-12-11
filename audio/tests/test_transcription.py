@@ -190,3 +190,30 @@ def test_a_steady_one_step_note_fills_a_gap_but_a_glide_step_does_not():
     quick = RawNote(pitch=84.0, start=1.0, duration=GRID, velocity=0.8)
     assert len(_fill_gaps([], [quick], lambda start, duration: True)) == 1
     assert len(_fill_gaps([], [quick], lambda start, duration: False)) == 0
+
+
+def test_a_wobbling_held_note_is_one_note_not_a_stutter():
+    from mouthpiece_audio.melody import RawNote, _bridge_held_gaps
+
+    pieces = [
+        RawNote(54.0, 0.5, 0.5, 0.8),
+        RawNote(53.9, 1.25, 0.5, 0.8),
+        RawNote(53.6, 2.0, 0.5, 0.8),
+    ]
+    voice = np.full(12, 53.9)
+    joined = _bridge_held_gaps(pieces, np.zeros(13, dtype=bool), voice)
+    assert len(joined) == 1
+    assert (joined[0].start, joined[0].duration) == (0.5, 2.0)
+
+
+def test_a_resung_note_or_a_silent_gap_stays_apart():
+    from mouthpiece_audio.melody import RawNote, _bridge_held_gaps
+
+    pieces = [RawNote(54.0, 0.5, 0.5, 0.8), RawNote(54.0, 1.25, 0.5, 0.8)]
+    voice = np.full(12, 54.0)
+    resung = np.zeros(13, dtype=bool)
+    resung[5] = True  # the level dipped and came back at the second note
+    assert len(_bridge_held_gaps(pieces, resung, voice)) == 2
+    silent = voice.copy()
+    silent[4] = np.nan  # nobody sang in the gap
+    assert len(_bridge_held_gaps(pieces, np.zeros(13, dtype=bool), silent)) == 2
