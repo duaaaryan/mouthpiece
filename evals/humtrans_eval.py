@@ -109,7 +109,6 @@ def score_clip(job: tuple[Path, str, str, dict | None]) -> dict:
         sung_bpm = replacement.get("sung_bpm", round(truth["bpm"], 1))
     limit = truth["bars"] * 4
     expected = [(p, s) for p, s, _ in truth["notes"] if s < limit]
-    found = [(n.pitch, n.start) for n in result.notes]
     if found:
         octave = 12 * round(
             (np.median([p for p, _ in found]) - np.median([p for p, _ in expected]))
