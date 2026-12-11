@@ -507,3 +507,27 @@ test("a note can be dragged to move it and resized from its end", async ({ page 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(notes).toHaveCount(count);
 });
+
+test("an account can be created, signed out of and signed back into", async ({ page }) => {
+  const name = `e2e-${Date.now().toString(36)}`;
+  const password = "test-password-123";
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const form = page.getByRole("form", { name: "Sign in" });
+  await form.getByLabel("Name").fill(name);
+  await form.getByLabel("Password").fill(password);
+  await form.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("button", { name: `Sign out ${name}` })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: `Sign out ${name}` })).toBeVisible();
+  await page.getByRole("button", { name: `Sign out ${name}` }).click();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await form.getByLabel("Name").fill(name);
+  await form.getByLabel("Password").fill("wrong-password");
+  await form.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByTestId("result")).toContainText("do not match");
+  await form.getByLabel("Password").fill(password);
+  await form.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("button", { name: `Sign out ${name}` })).toBeVisible();
+});

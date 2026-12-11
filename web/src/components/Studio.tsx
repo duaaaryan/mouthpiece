@@ -93,6 +93,9 @@ export function Studio() {
   const [editing, setEditing] = useState<string | null>(null);
   const [aiReady, setAiReady] = useState(true);
   const [saved, setSaved] = useState<Loop[]>([]);
+  const [user, setUser] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [account, setAccount] = useState({ name: "", password: "" });
   const player = useRef<Player | null>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const meter = useRef<HTMLDivElement>(null);
@@ -101,6 +104,7 @@ export function Studio() {
     player.current = new Player();
     fetch("/api/edit").then((r) => r.json()).then((body) => setAiReady(body.ready)).catch(() => {});
     fetch("/api/loops").then((r) => r.json()).then((body) => setSaved(body.loops)).catch(() => {});
+    fetch("/api/auth").then((r) => r.json()).then((body) => setUser(body.user ?? null)).catch(() => {});
     return () => player.current?.stop();
   }, []);
 
@@ -411,6 +415,35 @@ export function Studio() {
 
   const setNotes = (track: string, notes: Note[]) => change(withLayer(loop, track, notes));
 
+  const refreshSaved = () =>
+    fetch("/api/loops").then((r) => r.json()).then((body) => setSaved(body.loops)).catch(() => setSaved([]));
+
+  /** Basic local accounts: once signed in, Save and Open use that person's own loops. */
+  const authenticate = async (action: "sign-in" | "create") => {
+    const response = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...account }),
+    }).catch(() => null);
+    const body = response ? await response.json().catch(() => ({})) : {};
+    if (!response?.ok) {
+      setResult({ text: body.error ?? "Could not sign in. Try again.", failed: true });
+      return;
+    }
+    setUser(body.user);
+    setSigningIn(false);
+    setAccount({ name: "", password: "" });
+    setResult({ text: `Signed in as ${body.user}. Save and Open now use your account.` });
+    await refreshSaved();
+  };
+
+  const signOut = async () => {
+    await fetch("/api/auth", { method: "DELETE" }).catch(() => null);
+    setUser(null);
+    setResult({ text: "Signed out." });
+    await refreshSaved();
+  };
+
   const addTrack = () => {
     let number = 1;
     while (findLayer(loop, `track-${number}`)) number += 1;
@@ -640,6 +673,18 @@ export function Studio() {
 
       <footer className="dock">
         {reply && <ClaudeReply key={reply.id} reply={reply} canUndo={history.length > 0} onUndo={undo} onClose={() => setReply(null)} />}
+        {signingIn && !user && (
+          <form aria-label="Sign in" onSubmit={(event) => {
+            event.preventDefault();
+            void authenticate("sign-in");
+          }}>
+            <input aria-label="Name" placeholder="Name" autoComplete="username" value={account.name} onChange={(e) => setAccount({ ...account, name: e.target.value })} />
+            <input aria-label="Password" placeholder="Password" type="password" autoComplete="current-password" value={account.password} onChange={(e) => setAccount({ ...account, password: e.target.value })} />
+            <button className="plain" disabled={!account.name || !account.password}>Sign in</button>
+            <button className="plain" type="button" disabled={!account.name || !account.password} onClick={() => void authenticate("create")}>Create account</button>
+            <button className="plain" type="button" onClick={() => setSigningIn(false)}>Cancel</button>
+          </form>
+        )}
         <form onSubmit={(event) => {
           event.preventDefault();
           if (view === "mix") {
@@ -691,7 +736,15 @@ export function Studio() {
               ))}
             </div>
           )}
-          <span className="engine" data-testid="ai-status">{aiReady ? "Edits by Claude" : "AI edits off: no API key"}</span>
+          <span className="engine" data-testid="ai-status">
+            {user ? (
+              <button className="link" onClick={() => void signOut()} aria-label={`Sign out ${user}`}>{user}, sign out</button>
+            ) : (
+              <button className="link" onClick={() => setSigningIn(!signingIn)} aria-expanded={signingIn}>Sign in</button>
+            )}
+            {" \u00b7 "}
+            {aiReady ? "Edits by Claude" : "AI edits off: no API key"}
+          </span>
         </div>
       </footer>
     </main>
