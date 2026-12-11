@@ -29,7 +29,7 @@ import { Player } from "@/lib/player";
 import { MAX_ROUNDS, type MixRound } from "@/lib/mix-rounds";
 import { recordTake } from "@/lib/recorder";
 import { transcribe } from "@/lib/transcribe";
-import type { TidyInput } from "@/lib/tidy";
+import type { CheckTake } from "@/lib/check-agent";
 
 const PROMPTS: Record<LayerKind, { title: string; hint: string; sample?: string }> = {
   melody: { title: "Hum a melody", hint: "Any syllable works.", sample: "hum" },
@@ -87,7 +87,7 @@ export function Studio() {
   const [reply, setReply] = useState<Reply | null>(null);
   const [view, setView] = useState<"arrange" | "mix">("arrange");
   const [mixStatus, setMixStatus] = useState<string | null>(null);
-  const [take, setTake] = useState<{ track: string; input: TidyInput } | null>(null);
+  const [take, setTake] = useState<(Omit<CheckTake, "audio"> & { track: string; audio: Blob }) | null>(null);
   const replyId = useRef(0);
   const [prompt, setPrompt] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -174,11 +174,11 @@ export function Studio() {
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePlay, undo]);
 
-  const land = (track: string, base: Loop, reply: Awaited<ReturnType<typeof transcribe>>) => {
+  const land = (track: string, base: Loop, reply: Awaited<ReturnType<typeof transcribe>>, audio?: Blob, latencyMs = 0) => {
     const kind = trackKind(track);
     const key = kind !== "drums" && reply.key ? reply.key : base.key;
-    setTake(kind !== "drums" && reply.notes.length && reply.sung?.length === reply.notes.length
-      ? { track, input: { bpm: base.bpm, bars: reply.bars, key, notes: reply.notes, sung: reply.sung } }
+    setTake(kind !== "drums" && audio && reply.notes.length
+      ? { track, audio, latencyMs, bpm: base.bpm, bars: reply.bars, key, notes: reply.notes }
       : null);
     change(withLayer(
       { ...base, key: kind !== "drums" && reply.key ? reply.key : base.key },
@@ -190,33 +190,34 @@ export function Studio() {
       : { text: `Added ${reply.notes.length} ${kind === "drums" ? "hits" : "notes"} to ${findLayer(base, track)?.name ?? kind}.${octaveNote(reply.octaves_moved)}` });
   };
 
-  /** Claude reads what was sung against what was snapped and returns the line that was meant. */
-  const tidy = async () => {
+  /** Claude listens to the take itself: it measures the recording in a code sandbox and corrects
+   * the notes. About half a minute, so it is offered, not automatic. */
+  const check = async () => {
     if (!take || editing) return;
-    setEditing("your take");
+    setEditing("your take: it is measuring the recording");
     setResult(null);
     setReply(null);
     try {
-      const response = await fetch("/api/tidy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(take.input),
-      });
+      const form = new FormData();
+      form.append("audio", take.audio, "take.wav");
+      const { audio: _audio, track: _track, ...details } = take;
+      form.append("take", JSON.stringify(details));
+      const response = await fetch("/api/check", { method: "POST", body: form });
       const body = await response.json();
       if (!response.ok) {
         setReply({ id: ++replyId.current, text: body.error, ops: [], searches: [], searchFailures: [], failed: true });
         return;
       }
       const notes = body.notes as Note[];
-      const before = new Set(take.input.notes.map((n) => `${n.pitch}@${n.start}+${n.duration}`));
+      const before = new Set(take.notes.map((n) => `${n.pitch}@${n.start}+${n.duration}`));
       const changed = notes.filter((n) => !before.has(`${n.pitch}@${n.start}+${n.duration}`)).length
-        + Math.max(0, take.input.notes.length - notes.length);
+        + Math.max(0, take.notes.length - notes.length);
       change(withLayer(loop, take.track, notes));
       setTake(null);
       setReply({
         id: ++replyId.current,
         text: body.summary,
-        ops: [changed ? `${changed} note${changed === 1 ? "" : "s"} changed` : "no changes"],
+        ops: [changed ? `${changed} note${changed === 1 ? "" : "s"} changed` : "no changes", `${body.codeRuns} measurement${body.codeRuns === 1 ? "" : "s"}`],
         searches: [],
         searchFailures: [],
         failed: false,
@@ -228,8 +229,8 @@ export function Studio() {
     }
   };
 
-  /** A tidy only applies while the track still holds exactly the notes that were heard. */
-  const canTidy = Boolean(aiReady && take && JSON.stringify(findLayer(loop, take.track)?.notes) === JSON.stringify(take.input.notes));
+  /** A check only applies while the track still holds exactly the notes that were heard. */
+  const canCheck = Boolean(aiReady && take && JSON.stringify(findLayer(loop, take.track)?.notes) === JSON.stringify(take.notes));
 
   /** A first take can set the key. Once other pitched tracks exist, new takes must fit them. */
   const keyForTake = (track: string) =>
@@ -261,7 +262,7 @@ export function Studio() {
       setBusy({ track, phase: "transcribe", beat: 0 });
       land(track, loop, await transcribe({
         kind, audio: take.wav, bpm: loop.bpm, bars: loop.bars, key: keyForTake(track), latencyMs: take.latencyMs,
-      }));
+      }), take.wav, take.latencyMs);
     } catch (error) {
       const denied = error instanceof DOMException && error.name === "NotAllowedError";
       setResult({
@@ -280,7 +281,7 @@ export function Studio() {
       const audio = await (await fetch(`/samples/${sample}.wav`)).blob();
       const bars = loop.layers.length ? loop.bars : SAMPLE_BARS;
       const base = { ...loop, bpm: SAMPLE_BPM, bars };
-      land(kind, base, await transcribe({ kind, audio, bpm: SAMPLE_BPM, bars, key: keyForTake(kind) }));
+      land(kind, base, await transcribe({ kind, audio, bpm: SAMPLE_BPM, bars, key: keyForTake(kind) }), audio, 0);
     } catch (error) {
       setResult({ text: (error as Error).message, failed: true });
     } finally {
@@ -673,10 +674,10 @@ export function Studio() {
             {result ? (
               <>
                 {result.text}
-                {canTidy && !result.failed && (
+                {canCheck && !result.failed && (
                   <>
                     {" "}
-                    <button className="link" disabled={editing !== null} onClick={() => void tidy()}>Tidy with Claude</button>
+                    <button className="link" disabled={editing !== null} onClick={() => void check()}>Check with Claude</button>
                   </>
                 )}
               </>
