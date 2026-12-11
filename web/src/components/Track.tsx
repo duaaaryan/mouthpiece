@@ -1,11 +1,12 @@
 "use client";
 
-import type { CSSProperties, MouseEvent, ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { nameChord } from "@/lib/chords";
 import { RANGES } from "@/lib/mix";
 import catalogue from "@/lib/instruments.json";
 import {
   BEATS_PER_BAR,
+  GRID,
   CLAP,
   CRASH,
   HAT,
@@ -54,6 +55,28 @@ interface PianoProps {
   onNotes: (notes: Note[]) => void;
 }
 
+interface Drag {
+  index: number;
+  resize: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  steps: number;
+  rows: number;
+}
+
+/** Where a dragged note lands: on the grid, inside the loop, on a visible row, never shorter than a step. */
+export function movedNote(note: Note, drag: Pick<Drag, "resize" | "steps" | "rows">, rows: number[], beats: number): Note {
+  if (drag.resize) {
+    const duration = Math.min(beats - note.start, Math.max(GRID, note.duration + drag.steps * GRID));
+    return { ...note, duration };
+  }
+  const start = Math.min(beats - note.duration, Math.max(0, note.start + drag.steps * GRID));
+  const row = Math.min(rows.length - 1, Math.max(0, rows.indexOf(note.pitch) + drag.rows));
+  return { ...note, start, pitch: rows.at(row) ?? note.pitch };
+}
+
 function PianoLane({ layer, rows, bars, musicalKey, onNotes }: PianoProps) {
   const steps = bars * STEPS_PER_BAR;
   const beats = bars * BEATS_PER_BAR;
@@ -61,6 +84,35 @@ function PianoLane({ layer, rows, bars, musicalKey, onNotes }: PianoProps) {
   const rowShare = 100 / rows.length;
 
   const isChords = layer.kind === "chords";
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragged = useRef(false);
+
+  /** Drag a note's body to move it in time and pitch, or its right edge to change its length.
+   * A click without movement still removes it, so nothing changes for keyboard users. */
+  const beginDrag = (event: PointerEvent<HTMLButtonElement>, index: number) => {
+    const lane = event.currentTarget.parentElement?.getBoundingClientRect();
+    const note = event.currentTarget.getBoundingClientRect();
+    if (!lane || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const resize = note.right - event.clientX <= Math.max(6, note.width * 0.25);
+    setDrag({ index, resize, x: event.clientX, y: event.clientY, width: lane.width, height: lane.height, steps: 0, rows: 0 });
+    dragged.current = false;
+  };
+  const moveDrag = (event: PointerEvent<HTMLButtonElement>) => {
+    if (!drag) return;
+    const steps = Math.round(((event.clientX - drag.x) / drag.width) * (beats / GRID));
+    const rowsMoved = drag.resize ? 0 : Math.round(((event.clientY - drag.y) / drag.height) * rows.length);
+    if (steps !== 0 || rowsMoved !== 0) dragged.current = true;
+    if (steps !== drag.steps || rowsMoved !== drag.rows) setDrag({ ...drag, steps, rows: rowsMoved });
+  };
+  const endDrag = () => {
+    if (!drag) return;
+    if (dragged.current) {
+      const moved = movedNote(layer.notes[drag.index], drag, rows, beats);
+      onNotes(layer.notes.map((n, i) => (i === drag.index ? moved : n)).sort((a, b) => a.start - b.start));
+    }
+    setDrag(null);
+  };
 
   const addNote = (event: MouseEvent<HTMLDivElement>) => {
     if (isChords) return;
@@ -79,7 +131,8 @@ function PianoLane({ layer, rows, bars, musicalKey, onNotes }: PianoProps) {
           <div key={pitch} className="in-key" style={{ top: `${index * rowShare}%`, height: `${rowShare}%` }} />
         ) : null,
       )}
-      {layer.notes.map((note, index) => {
+      {layer.notes.map((original, index) => {
+        const note = drag?.index === index && dragged.current ? movedNote(original, drag, rows, beats) : original;
         const style = {
           top: `${rows.indexOf(note.pitch) * rowShare}%`,
           height: `${rowShare}%`,
@@ -91,14 +144,22 @@ function PianoLane({ layer, rows, bars, musicalKey, onNotes }: PianoProps) {
           <div key={`${note.pitch}-${note.start}`} className="note" data-testid="note" style={style} />
         ) : (
           <button
-            key={`${note.pitch}-${note.start}`}
+            key={`${original.pitch}-${original.start}`}
             className="note"
             data-testid="note"
-            title={`${pitchName(note.pitch)}, click to remove`}
+            title={`${pitchName(note.pitch)}: drag to move, drag the end to resize, click to remove`}
             aria-label={`Remove ${pitchName(note.pitch)} at beat ${note.start + 1}`}
             style={style}
+            onPointerDown={(event) => beginDrag(event, index)}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={() => setDrag(null)}
             onClick={(event) => {
               event.stopPropagation();
+              if (dragged.current) {
+                dragged.current = false;
+                return;
+              }
               onNotes(layer.notes.filter((_, i) => i !== index));
             }}
           />

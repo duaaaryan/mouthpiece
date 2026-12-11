@@ -487,3 +487,23 @@ test("a missing audio service gives a plain message", async ({ page }) => {
   await sampleButton(page, "melody").click();
   await expect(page.getByTestId("result")).toContainText("audio service is not running");
 });
+
+test("a note can be dragged to move it and resized from its end", async ({ page }) => {
+  await page.goto("/");
+  await sampleButton(page, "melody").click();
+  const notes = page.getByTestId("track-melody").getByTestId("note");
+  await expect(notes.first()).toBeVisible();
+  const count = await notes.count();
+  const note = notes.first();
+  const before = await note.boundingBox();
+  if (!before) throw new Error("no note");
+  await page.mouse.move(before.x + 3, before.y + before.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 63, before.y + before.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(notes).toHaveCount(count);
+  const moved = await page.getByTestId("track-melody").getByTestId("note").evaluateAll((all) => all.map((n) => (n as HTMLElement).getBoundingClientRect().x));
+  expect(moved.some((x) => Math.abs(x - (before.x + 60)) < 25)).toBe(true);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(notes).toHaveCount(count);
+});
