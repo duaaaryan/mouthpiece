@@ -90,7 +90,7 @@ def score_clip(job: tuple[Path, str, str, dict | None]) -> dict:
     if replacement is None:
         y = read_audio(wav.read_bytes(), SR)
         key = truth["key"] if key_mode == "key given" else None
-        result = transcribe_melody(y, truth["bpm"], key, truth["bars"], engine)
+        result = transcribe_melody(y, truth["bpm"], key, truth["bars"], engine, contour=True)
         found = [(n.pitch, n.start) for n in result.notes]
         key_right = result.detected_key.pitch_classes() == truth["key"].pitch_classes()
         sung_bpm = result.sung_bpm
@@ -100,6 +100,7 @@ def score_clip(job: tuple[Path, str, str, dict | None]) -> dict:
             "key": result.key.to_dict(),
             "notes": [n.to_dict() for n in result.notes],
             "sung": result.sung,
+            "contour": [list(step) for step in result.contour],
             "key_right": bool(key_right),
             "sung_bpm": sung_bpm,
         }

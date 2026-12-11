@@ -64,6 +64,9 @@ class Transcription:
     # Fractional pitch the singer held for each note, before the scale snap, in step with
     # notes. A tidy pass needs it to tell a flat note from a meant one.
     sung: list[float] = field(default_factory=list)
+    # The voice per sixteenth step, (pitch or None, level 0..1, re-attack), in the notes'
+    # register. Only filled when asked for: it costs a second pitch-tracking pass.
+    contour: list[tuple[float | None, float, bool]] = field(default_factory=list)
 
 
 @lru_cache(maxsize=1)
@@ -467,6 +470,32 @@ def _resolve_overlaps(notes: list[RawNote]) -> list[RawNote]:
     return resolved
 
 
+def voice_contour(
+    y: np.ndarray, bpm: float, latency_s: float, steps: int
+) -> list[tuple[float | None, float, bool]]:
+    """Median sung pitch, loudness and whether the voice re-attacked, per grid step, for a
+    reader of the voice itself. A re-attack is a level dip that comes back, the same test
+    the transcriber uses, so a wobbling held hum does not count but a re-sung 'da' does."""
+    track = _pitch_track(y)
+    if track is None:
+        return [(None, 0.0, False)] * steps
+    midi, rms = track
+    step_seconds = 60 / bpm * GRID
+    times = librosa.frames_to_time(np.arange(len(midi)), sr=SR, hop_length=HOP) - latency_s
+    index = np.floor(times / step_seconds).astype(int)
+    loud = float(np.percentile(rms, 95)) or 1.0
+    attacks = _energy_breaks(rms, times, step_seconds, steps)
+    contour: list[tuple[float | None, float, bool]] = []
+    for step in range(steps):
+        frames = index == step
+        pitches = midi[frames]
+        level = round(float(np.clip(rms[frames].mean() / loud, 0, 1)), 2) if frames.any() else 0.0
+        voiced = len(pitches) and np.mean(~np.isnan(pitches)) >= 0.5
+        pitch = round(float(np.nanmedian(pitches)), 2) if voiced else None
+        contour.append((pitch, level, bool(attacks[step])))
+    return contour
+
+
 def transcribe_melody(
     y: np.ndarray,
     bpm: float,
@@ -474,6 +503,7 @@ def transcribe_melody(
     bars: int | None = None,
     engine: str = "hybrid",
     latency_ms: float = 0.0,
+    contour: bool = False,
 ) -> Transcription:
     warnings: list[str] = []
     if len(y) == 0 or float(np.sqrt(np.mean(y**2))) < MIN_RMS:
@@ -513,8 +543,9 @@ def transcribe_melody(
     kept = [(n, r.pitch) for n, r in zip(notes, held, strict=True) if n.start < limit]
     clipped = [replace(n, duration=min(n.duration, limit - n.start)) for n, _ in kept]
     sung = [round(pitch, 2) for _, pitch in kept]
+    voice = voice_contour(y, bpm, latency_s, limit * 4) if contour else []
     return Transcription(
-        clipped, final_key, detected, final_bars, engine, warnings, round(grid_bpm, 1), sung
+        clipped, final_key, detected, final_bars, engine, warnings, round(grid_bpm, 1), sung, voice
     )
 
 
